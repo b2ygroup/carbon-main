@@ -1,5 +1,8 @@
-// lib/services/wallet_service.dart (VERSÃO FINAL COM LÓGICA DE TRADE)
-
+// lib/services/wallet_service.dart
+//
+// Toda escrita de saldo passa por Cloud Functions agora — o cliente nunca
+// grava balance/locked_balance direto no Firestore. As regras de segurança
+// bloqueiam essa escrita para qualquer um que não seja o Admin SDK.
 import 'package:carbon/models/product_model.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -7,28 +10,13 @@ import 'package:flutter/foundation.dart';
 
 class WalletService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-  final FirebaseFunctions _functions = FirebaseFunctions.instanceFor(region: 'southamerica-east1');
-
-  // NOVO: Adiciona um método privado para centralizar a criação de registros de transação
-  Future<void> _createTransactionRecord(String userId, double amount, String type, String description) async {
-    await _db.collection('users').doc(userId).collection('transactions').add({
-      'userId': userId,
-      'amount': amount,
-      'type': type,
-      'description': description,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
+  final FirebaseFunctions _functions =
+      FirebaseFunctions.instanceFor(region: 'southamerica-east1');
 
   /// Inicializa a carteira para um novo usuário com saldos zerados.
   Future<void> initializeWallet(String userId) async {
-    final walletRef = _db.collection('wallets').doc(userId);
-    await walletRef.set({
-      'balance': 0.0,
-      'locked_balance': 0.0, // NOVO: Campo para saldo bloqueado em ordens de venda
-      'userId': userId,
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    final callable = _functions.httpsCallable('initializeWallet');
+    await callable.call<Map<String, dynamic>>({'userId': userId});
   }
 
   /// Retorna um Stream com o saldo total da carteira do usuário.
@@ -44,13 +32,14 @@ class WalletService {
     });
   }
 
-  // NOVO: Retorna um Stream com o saldo DISPONÍVEL (Total - Bloqueado).
+  /// Retorna um Stream com o saldo DISPONÍVEL (Total - Bloqueado).
   Stream<double> getAvailableWalletBalanceStream(String userId) {
     return _db.collection('wallets').doc(userId).snapshots().map((snapshot) {
       if (snapshot.exists) {
         final data = snapshot.data()!;
         final totalBalance = (data['balance'] as num?)?.toDouble() ?? 0.0;
-        final lockedBalance = (data['locked_balance'] as num?)?.toDouble() ?? 0.0;
+        final lockedBalance =
+            (data['locked_balance'] as num?)?.toDouble() ?? 0.0;
         return totalBalance - lockedBalance;
       }
       return 0.0;
@@ -60,81 +49,23 @@ class WalletService {
     });
   }
 
-
-  /// Adiciona créditos (B2Y Coins) à carteira de um usuário.
-  Future<void> addCreditsToWallet(String userId, double creditsToAdd) async {
-    if (creditsToAdd <= 0) return;
-    final walletRef = _db.collection('wallets').doc(userId);
-    
-    await _createTransactionRecord(userId, creditsToAdd, 'credit_earned', 'Créditos por viagem sustentável');
-    
-    await walletRef.set(
-      {'balance': FieldValue.increment(creditsToAdd)},
-      SetOptions(merge: true),
-    );
-  }
-
-  // NOVO MÉTODO: Bloqueia uma quantidade de moedas para uma ordem de venda.
-  Future<bool> lockCoinsForSale(String userId, int coinsToLock) async {
-    if (coinsToLock <= 0) return false;
-    final walletRef = _db.collection('wallets').doc(userId);
-
-    try {
-      await _db.runTransaction((transaction) async {
-        final walletSnapshot = await transaction.get(walletRef);
-        if (!walletSnapshot.exists) throw Exception("Carteira não encontrada.");
-        
-        final data = walletSnapshot.data()!;
-        final totalBalance = (data['balance'] as num?)?.toDouble() ?? 0.0;
-        final lockedBalance = (data['locked_balance'] as num?)?.toDouble() ?? 0.0;
-        final availableBalance = totalBalance - lockedBalance;
-
-        if (availableBalance < coinsToLock) {
-          throw Exception("Saldo disponível insuficiente para criar a ordem.");
-        }
-
-        // Incrementa o saldo bloqueado
-        transaction.update(walletRef, {'locked_balance': FieldValue.increment(coinsToLock.toDouble())});
-      });
-      return true;
-    } catch (e) {
-      debugPrint("Erro ao bloquear moedas: $e");
-      return false;
-    }
-  }
+  // ⚠️ PENDENTE: crédito de coin por viagem ainda não passa por Cloud
+  // Function — é a próxima peça (precisa recalcular o CO2 no servidor a
+  // partir do trip_provider.dart antes de creditar, pra não confiar no
+  // valor que o próprio celular calculou).
 
   /// Tenta compensar uma quantidade de CO₂ usando o saldo de B2Y Coins do usuário.
-  Future<bool> compensateWithCoins({ required String userId, required double co2ToOffset, String? tripId }) async {
-    // ... (código existente, sem alterações necessárias aqui)
-    final double coinsNeeded = co2ToOffset;
-    if (coinsNeeded <= 0) return false;
-    final walletRef = _db.collection('wallets').doc(userId);
-
+  Future<bool> compensateWithCoins({
+    required String userId,
+    required double co2ToOffset,
+    String? tripId,
+  }) async {
     try {
-      await _db.runTransaction((transaction) async {
-        final walletSnapshot = await transaction.get(walletRef);
-
-        if (!walletSnapshot.exists) {
-          throw Exception('Carteira do usuário não encontrada.');
-        }
-        final currentBalance = (walletSnapshot.data()!['balance'] as num?)?.toDouble() ?? 0.0;
-        if (currentBalance < coinsNeeded) {
-          throw Exception('Saldo de B2Y Coins insuficiente.');
-        }
-
-        final newBalance = currentBalance - coinsNeeded;
-        transaction.update(walletRef, {'balance': newBalance});
-
-        final offsetRef = _db.collection('carbon_offsets').doc();
-        transaction.set(offsetRef, {
-          'userId': userId, 'offsetAmountKg': co2ToOffset, 'coinsUsed': coinsNeeded,
-          'method': 'b2y_coins', 'tripId': tripId, 'createdAt': FieldValue.serverTimestamp(),
-        });
-        
-        final description = 'Compensação de ${co2ToOffset.toStringAsFixed(2)} kg de CO₂';
-        _createTransactionRecord(userId, -coinsNeeded, 'carbon_offset', description);
+      final callable = _functions.httpsCallable('compensateCo2WithCoins');
+      await callable.call<Map<String, dynamic>>({
+        'co2ToOffset': co2ToOffset,
+        if (tripId != null) 'tripId': tripId,
       });
-      debugPrint("Compensação com B2Y Coins bem-sucedida para o usuário $userId");
       return true;
     } catch (e) {
       debugPrint("Erro ao compensar com B2Y Coins: $e");
@@ -142,48 +73,54 @@ class WalletService {
     }
   }
 
-  /// Executa la compra de um produto usando B2Y Coins.
-  Future<String> executePurchase({required String userId, required Product product}) async {
-    // ... (código existente, sem alterações necessárias aqui)
-    final walletRef = _db.collection('wallets').doc(userId);
-    final double coinsNeeded = product.priceCoins.toDouble();
-
+  /// Executa a compra de um produto usando B2Y Coins.
+  Future<String> executePurchase({
+    required String userId,
+    required Product product,
+  }) async {
     try {
-      await _db.runTransaction((transaction) async {
-        final walletSnapshot = await transaction.get(walletRef);
-        if (!walletSnapshot.exists) throw Exception('Carteira não encontrada.');
-        
-        final currentBalance = (walletSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0.0;
-        if (currentBalance < coinsNeeded) throw Exception('Saldo de B2Y Coins insuficiente.');
-        
-        transaction.update(walletRef, {'balance': currentBalance - coinsNeeded});
-
-        final purchaseRef = _db.collection('purchases').doc();
-        transaction.set(purchaseRef, {
-          'userId': userId, 'productId': product.id, 'productName': product.name,
-          'coinsSpent': coinsNeeded, 'createdAt': FieldValue.serverTimestamp(),
-        });
-        
-        final description = 'Compra de "${product.name}"';
-        _createTransactionRecord(userId, -coinsNeeded, 'marketplace_purchase', description);
-      });
+      final callable = _functions.httpsCallable('purchaseProduct');
+      await callable.call<Map<String, dynamic>>({'productId': product.id});
       return "success";
+    } on FirebaseFunctionsException catch (e) {
+      return e.message ?? e.code;
     } catch (e) {
       debugPrint("Erro ao executar compra com moedas: $e");
       return e.toString();
     }
   }
 
+  /// Cria uma ordem de venda no mercado P2P — bloqueia o saldo e cria a
+  /// ordem numa única operação atômica no servidor.
+  Future<String?> createSellOrder({
+    required int coinsToSell,
+    required double pricePerCoin,
+  }) async {
+    final callable = _functions.httpsCallable('createSellOrder');
+    final result = await callable.call<Map<String, dynamic>>({
+      'coinsToSell': coinsToSell,
+      'pricePerCoin': pricePerCoin,
+    });
+    return result.data['orderId'] as String?;
+  }
+
+  /// Compra uma ordem de venda ativa no mercado P2P.
+  Future<void> requestP2PPurchase(String orderId) async {
+    final callable = _functions.httpsCallable('requestP2PPurchase');
+    await callable.call<Map<String, dynamic>>({'orderId': orderId});
+  }
+
   /// Chama uma Cloud Function para criar uma sessão de checkout do Stripe.
   Future<String> purchaseProductWithStripe({required String priceId}) async {
-    // ... (código existente, sem alterações)
     final callable = _functions.httpsCallable('createStripeProductCheckout');
-    final result = await callable.call<Map<String, dynamic>>({'priceId': priceId});
-    
+    final result =
+        await callable.call<Map<String, dynamic>>({'priceId': priceId});
+
     if (result.data['url'] != null) {
       return result.data['url'];
     } else {
-      throw Exception(result.data['error'] ?? 'Não foi possível obter a URL de pagamento.');
+      throw Exception(
+          result.data['error'] ?? 'Não foi possível obter a URL de pagamento.');
     }
   }
 }

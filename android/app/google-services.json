@@ -1,45 +1,79 @@
 {
   "project_info": {
-    "project_number": "881045701473",
-    "project_id": "carbono-tracker-app",
-    "storage_bucket": "carbono-tracker-app.firebasestorage.app"
+    "project_number": "544109164765",
+    "project_id": "b2y-carbon-app",
+    "storage_bucket": "b2y-carbon-app.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:881045701473:android:ac5557e0fb66d1476f7b20",
+        "mobilesdk_app_id": "1:544109164765:android:aa12e50fd04fddca1bc334",
         "android_client_info": {
-          "package_name": "com.example.b2y_carbon"
+          "package_name": "com.b2ygroup.carbonmain"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "544109164765-d6o8lcqai8t4cc2jkhuvj8t2o592dd1h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyAJSOP9nzPOUj1Ph-wGCtvSB9C-acF3mAM"
+          "current_key": "AIzaSyBNAliKz8DaKuw0-tnn8WPWt7TcE6e-d6o"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "544109164765-d6o8lcqai8t4cc2jkhuvj8t2o592dd1h.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "544109164765-0i3utuf88m81mah2loh41bulq9hra0ei.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.b2ygroup.carbonmain"
+              }
+            }
+          ]
         }
       }
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:881045701473:android:7ba1d7874ff779a76f7b20",
+        "mobilesdk_app_id": "1:544109164765:android:242ffdae7b76fccc1bc334",
         "android_client_info": {
           "package_name": "com.example.carbon"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "544109164765-d6o8lcqai8t4cc2jkhuvj8t2o592dd1h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyAJSOP9nzPOUj1Ph-wGCtvSB9C-acF3mAM"
+          "current_key": "AIzaSyBNAliKz8DaKuw0-tnn8WPWt7TcE6e-d6o"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "544109164765-d6o8lcqai8t4cc2jkhuvj8t2o592dd1h.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "544109164765-0i3utuf88m81mah2loh41bulq9hra0ei.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.b2ygroup.carbonmain"
+              }
+            }
+          ]
         }
       }
     }

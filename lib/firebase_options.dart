@@ -41,48 +41,46 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyB7h2B1aDBSln6f4GAnUdV9H4XoQ2w1_-0',
-    appId: '1:881045701473:web:02082402fca3e5766f7b20',
-    messagingSenderId: '881045701473',
-    projectId: 'carbono-tracker-app',
-    authDomain: 'carbono-tracker-app.firebaseapp.com',
-    storageBucket: 'carbono-tracker-app.firebasestorage.app',
-    measurementId: 'G-TGG27LN7R7',
+    apiKey: 'AIzaSyD8dSycR6sOfZ-J4nrdnt5kI1OGjsTVONk',
+    appId: '1:544109164765:web:7da43ee04f0083ab1bc334',
+    messagingSenderId: '544109164765',
+    projectId: 'b2y-carbon-app',
+    authDomain: 'b2y-carbon-app.firebaseapp.com',
+    storageBucket: 'b2y-carbon-app.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAJSOP9nzPOUj1Ph-wGCtvSB9C-acF3mAM',
-    appId: '1:881045701473:android:7ba1d7874ff779a76f7b20',
-    messagingSenderId: '881045701473',
-    projectId: 'carbono-tracker-app',
-    storageBucket: 'carbono-tracker-app.firebasestorage.app',
+    apiKey: 'AIzaSyBNAliKz8DaKuw0-tnn8WPWt7TcE6e-d6o',
+    appId: '1:544109164765:android:aa12e50fd04fddca1bc334',
+    messagingSenderId: '544109164765',
+    projectId: 'b2y-carbon-app',
+    storageBucket: 'b2y-carbon-app.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyCoVnGjeEEdcytiQ-t4mQDUciRKKtd3pp0',
-    appId: '1:881045701473:ios:90233da05d354f546f7b20',
-    messagingSenderId: '881045701473',
-    projectId: 'carbono-tracker-app',
-    storageBucket: 'carbono-tracker-app.firebasestorage.app',
-    iosBundleId: 'com.example.carbon',
+    apiKey: 'AIzaSyCfOVQH8vKvN4njjfatscjlb_b46te09ek',
+    appId: '1:544109164765:ios:1ce2e7015714d01c1bc334',
+    messagingSenderId: '544109164765',
+    projectId: 'b2y-carbon-app',
+    storageBucket: 'b2y-carbon-app.firebasestorage.app',
+    iosClientId: '544109164765-0i3utuf88m81mah2loh41bulq9hra0ei.apps.googleusercontent.com',
+    iosBundleId: 'com.b2ygroup.carbonmain',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyCoVnGjeEEdcytiQ-t4mQDUciRKKtd3pp0',
-    appId: '1:881045701473:ios:90233da05d354f546f7b20',
-    messagingSenderId: '881045701473',
-    projectId: 'carbono-tracker-app',
-    storageBucket: 'carbono-tracker-app.firebasestorage.app',
+    apiKey: 'AIzaSyApDkFZOuWW-KcHkHLUvyn4X0oQ5vFb_2s',
+    appId: '1:544109164765:ios:096df2f30909691d1bc334',
+    messagingSenderId: '544109164765',
+    projectId: 'b2y-carbon-app',
+    storageBucket: 'b2y-carbon-app.firebasestorage.app',
+    iosClientId: '544109164765-34pajsd1308hqlmg8vh9pbqd4snqluaq.apps.googleusercontent.com',
     iosBundleId: 'com.example.carbon',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyB7h2B1aDBSln6f4GAnUdV9H4XoQ2w1_-0',
-    appId: '1:881045701473:web:072e1904d6ae94cb6f7b20',
-    messagingSenderId: '881045701473',
-    projectId: 'carbono-tracker-app',
-    authDomain: 'carbono-tracker-app.firebaseapp.com',
-    storageBucket: 'carbono-tracker-app.firebasestorage.app',
-    measurementId: 'G-B8D2C5HT4P',
+    apiKey: 'AIzaSyD8dSycR6sOfZ-J4nrdnt5kI1OGjsTVONk',
+    appId: '1:544109164765:web:4a69a3698011dd581bc334',
+    messagingSenderId: '544109164765',
+    projectId: 'b2y-carbon-app',
+    authDomain: 'b2y-carbon-app.firebaseapp.com',
+    storageBucket: 'b2y-carbon-app.firebasestorage.app',
   );
 }

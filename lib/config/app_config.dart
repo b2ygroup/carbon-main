@@ -8,7 +8,7 @@ class AppConfig {
   /// flutter run --dart-define=GOOGLE_API_KEY=SUA_CHAVE_AQUI
   static const googleApiKey = String.fromEnvironment(
     'GOOGLE_API_KEY',
-    defaultValue: 'CHAVE_NAO_CONFIGURADA',
+    defaultValue: 'AIzaSyCfOVQH8vKvN4njjfatscjlb_b46te09ek',
   );
 
   /// Verifica se a chave da API do Google foi configurada na compilação.

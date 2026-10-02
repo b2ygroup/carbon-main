@@ -45,8 +45,9 @@ class _AdminScreenState extends State<AdminScreen> {
       if (vehiclesToImport.isEmpty) {
         throw Exception("O arquivo JSON está vazio ou em formato inválido.");
       }
-      
-      final existingVehiclesSnapshot = await FirebaseFirestore.instance.collection('vehicle_models').get();
+
+      final existingVehiclesSnapshot =
+          await FirebaseFirestore.instance.collection('vehicle_models').get();
       final existingKeys = <String>{};
       for (final doc in existingVehiclesSnapshot.docs) {
         final data = doc.data();
@@ -55,14 +56,16 @@ class _AdminScreenState extends State<AdminScreen> {
       }
 
       final batch = FirebaseFirestore.instance.batch();
-      final collection = FirebaseFirestore.instance.collection('vehicle_models');
+      final collection =
+          FirebaseFirestore.instance.collection('vehicle_models');
       int newCount = 0;
       int skippedCount = 0;
-      
+
       for (final vehicle in vehiclesToImport) {
         if (vehicle is Map<String, dynamic>) {
-          final key = "${vehicle['make']}-${vehicle['model']}".toLowerCase().trim();
-          
+          final key =
+              "${vehicle['make']}-${vehicle['model']}".toLowerCase().trim();
+
           if (!existingKeys.contains(key)) {
             final docRef = collection.doc();
             vehicle.remove('year'); // Garante que o campo 'year' não seja salvo
@@ -76,18 +79,19 @@ class _AdminScreenState extends State<AdminScreen> {
       }
 
       if (newCount == 0) {
-        throw Exception("Nenhum veículo novo para importar. $skippedCount itens já existem.");
+        throw Exception(
+            "Nenhum veículo novo para importar. $skippedCount itens já existem.");
       }
 
       await batch.commit();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text("$newCount modelos novos importados. $skippedCount duplicados foram ignorados."),
+          content: Text(
+              "$newCount modelos novos importados. $skippedCount duplicados foram ignorados."),
           backgroundColor: Colors.green,
         ));
       }
-
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -106,8 +110,11 @@ class _AdminScreenState extends State<AdminScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF2E2E32),
-        title: const Text('Confirmar Exclusão', style: TextStyle(color: Colors.white)),
-        content: Text('Você tem certeza que deseja excluir o modelo "$vehicleName"? Esta ação não pode ser desfeita.', style: TextStyle(color: Colors.grey[300])),
+        title: const Text('Confirmar Exclusão',
+            style: TextStyle(color: Colors.white)),
+        content: Text(
+            'Você tem certeza que deseja excluir o modelo "$vehicleName"? Esta ação não pode ser desfeita.',
+            style: TextStyle(color: Colors.grey[300])),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -124,22 +131,29 @@ class _AdminScreenState extends State<AdminScreen> {
 
     if (shouldDelete == true) {
       try {
-        await FirebaseFirestore.instance.collection('vehicle_models').doc(docId).delete();
+        await FirebaseFirestore.instance
+            .collection('vehicle_models')
+            .doc(docId)
+            .delete();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('"$vehicleName" excluído com sucesso.'), backgroundColor: Colors.green),
+            SnackBar(
+                content: Text('"$vehicleName" excluído com sucesso.'),
+                backgroundColor: Colors.green),
           );
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Erro ao excluir modelo: $e'), backgroundColor: Colors.redAccent),
+            SnackBar(
+                content: Text('Erro ao excluir modelo: $e'),
+                backgroundColor: Colors.redAccent),
           );
         }
       }
     }
   }
-  
+
   /// Exibe um diálogo para adicionar ou editar um modelo de veículo (sem o campo 'ano').
   Future<void> _showVehicleModelDialog({DocumentSnapshot? existingDoc}) async {
     final formKey = GlobalKey<FormState>();
@@ -175,26 +189,37 @@ class _AdminScreenState extends State<AdminScreen> {
                       TextFormField(
                         controller: makeController,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Marca', labelStyle: TextStyle(color: Colors.grey)),
-                        validator: (value) => (value == null || value.isEmpty) ? 'Campo obrigatório' : null,
+                        decoration: const InputDecoration(
+                            labelText: 'Marca',
+                            labelStyle: TextStyle(color: Colors.grey)),
+                        validator: (value) => (value == null || value.isEmpty)
+                            ? 'Campo obrigatório'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: modelController,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Modelo', labelStyle: TextStyle(color: Colors.grey)),
-                        validator: (value) => (value == null || value.isEmpty) ? 'Campo obrigatório' : null,
+                        decoration: const InputDecoration(
+                            labelText: 'Modelo',
+                            labelStyle: TextStyle(color: Colors.grey)),
+                        validator: (value) => (value == null || value.isEmpty)
+                            ? 'Campo obrigatório'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       DropdownButtonFormField<VehicleType>(
-                        value: selectedType,
+                        initialValue: selectedType,
                         dropdownColor: const Color(0xFF2E2E32),
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Tipo de Veículo', labelStyle: TextStyle(color: Colors.grey)),
+                        decoration: const InputDecoration(
+                            labelText: 'Tipo de Veículo',
+                            labelStyle: TextStyle(color: Colors.grey)),
                         items: VehicleType.values.map((type) {
                           return DropdownMenuItem(
                             value: type,
-                            child: Text(type.displayName, overflow: TextOverflow.ellipsis),
+                            child: Text(type.displayName,
+                                overflow: TextOverflow.ellipsis),
                           );
                         }).toList(),
                         onChanged: (newValue) {
@@ -202,7 +227,8 @@ class _AdminScreenState extends State<AdminScreen> {
                             selectedType = newValue;
                           });
                         },
-                        validator: (value) => value == null ? 'Selecione um tipo' : null,
+                        validator: (value) =>
+                            value == null ? 'Selecione um tipo' : null,
                       ),
                     ],
                   ),
@@ -226,14 +252,24 @@ class _AdminScreenState extends State<AdminScreen> {
 
                       try {
                         if (existingDoc == null) {
-                          vehicleData['createdAt'] = FieldValue.serverTimestamp();
-                          await FirebaseFirestore.instance.collection('vehicle_models').add(vehicleData);
+                          vehicleData['createdAt'] =
+                              FieldValue.serverTimestamp();
+                          await FirebaseFirestore.instance
+                              .collection('vehicle_models')
+                              .add(vehicleData);
                         } else {
-                          await FirebaseFirestore.instance.collection('vehicle_models').doc(existingDoc.id).update(vehicleData);
+                          await FirebaseFirestore.instance
+                              .collection('vehicle_models')
+                              .doc(existingDoc.id)
+                              .update(vehicleData);
                         }
-                        if(mounted) Navigator.of(context).pop();
+                        if (mounted) Navigator.of(context).pop();
                       } catch (e) {
-                        if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erro ao salvar: $e"), backgroundColor: Colors.red));
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              content: Text("Erro ao salvar: $e"),
+                              backgroundColor: Colors.red));
+                        }
                       }
                     }
                   },
@@ -254,7 +290,8 @@ class _AdminScreenState extends State<AdminScreen> {
     });
     try {
       final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
-      final HttpsCallable callable = functions.httpsCallable('cleanupDuplicateVehicleModels');
+      final HttpsCallable callable =
+          functions.httpsCallable('cleanupDuplicateVehicleModels');
       final result = await callable.call();
       final message = result.data['message'] ?? "Operação concluída.";
       if (mounted) {
@@ -289,7 +326,8 @@ class _AdminScreenState extends State<AdminScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF1A1A1A),
       appBar: AppBar(
-        title: Text('Painel Administrativo', style: GoogleFonts.orbitron(fontWeight: FontWeight.bold)),
+        title: Text('Painel Administrativo',
+            style: GoogleFonts.orbitron(fontWeight: FontWeight.bold)),
         backgroundColor: const Color(0xFF0A1F2C),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -307,15 +345,20 @@ class _AdminScreenState extends State<AdminScreen> {
             Text(
               'Gerenciamento de Dados',
               textAlign: TextAlign.center,
-              style: GoogleFonts.rajdhani(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white),
+              style: GoogleFonts.rajdhani(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white),
             ),
             const SizedBox(height: 30),
             if (_isProcessing)
-              Center(child: Column(
+              Center(
+                  child: Column(
                 children: [
                   const SpinKitFadingCube(color: Colors.cyanAccent, size: 40.0),
                   const SizedBox(height: 15),
-                  Text(_processingMessage, style: const TextStyle(color: Colors.cyanAccent)),
+                  Text(_processingMessage,
+                      style: const TextStyle(color: Colors.cyanAccent)),
                 ],
               ))
             else
@@ -330,7 +373,8 @@ class _AdminScreenState extends State<AdminScreen> {
                       backgroundColor: Colors.cyanAccent[400],
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(vertical: 15),
-                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      textStyle: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -346,14 +390,12 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ],
               ),
-            
             const SizedBox(height: 12),
             Text(
               'A limpeza remove itens com mesma marca e modelo.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey[400], fontSize: 12),
             ),
-            
             const SizedBox(height: 30),
             Container(
               padding: const EdgeInsets.all(12),
@@ -366,25 +408,33 @@ class _AdminScreenState extends State<AdminScreen> {
                   const Text(
                     'Ferramenta de Admin (Uso Único)',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: Colors.yellow, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
                     icon: const Icon(Icons.security),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.yellow[700]),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.yellow[700]),
                     onPressed: () async {
-                      final userEmail = FirebaseAuth.instance.currentUser?.email;
+                      final userEmail =
+                          FirebaseAuth.instance.currentUser?.email;
                       if (userEmail == null) {
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Não foi possível obter o e-mail do usuário.")),
+                          const SnackBar(
+                              content: Text(
+                                  "Não foi possível obter o e-mail do usuário.")),
                         );
                         return;
                       }
                       try {
-                        final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
-                        final callable = functions.httpsCallable('grantAdminRole');
-                        final result = await callable.call({'email': userEmail});
+                        final functions = FirebaseFunctions.instanceFor(
+                            region: 'us-central1');
+                        final callable =
+                            functions.httpsCallable('grantAdminRole');
+                        final result =
+                            await callable.call({'email': userEmail});
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -404,7 +454,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     },
                     label: const Text('Tornar-me Admin'),
                   ),
-                   const SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
                     'Clique, faça logout e login novamente para aplicar a permissão.',
                     textAlign: TextAlign.center,
@@ -413,26 +463,35 @@ class _AdminScreenState extends State<AdminScreen> {
                 ],
               ),
             ),
-
             const Divider(height: 40, color: Colors.white24),
-
             Text(
               'Modelos Cadastrados',
               textAlign: TextAlign.center,
-              style: GoogleFonts.rajdhani(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white),
+              style: GoogleFonts.rajdhani(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white),
             ),
             const SizedBox(height: 20),
             StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance.collection('vehicle_models').orderBy('make').orderBy('model').snapshots(),
+              stream: FirebaseFirestore.instance
+                  .collection('vehicle_models')
+                  .orderBy('make')
+                  .orderBy('model')
+                  .snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) {
-                  return Center(child: Text("Erro: ${snapshot.error}", style: const TextStyle(color: Colors.redAccent)));
+                  return Center(
+                      child: Text("Erro: ${snapshot.error}",
+                          style: const TextStyle(color: Colors.redAccent)));
                 }
                 if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                  return const Center(child: Text("Nenhum modelo de veículo encontrado.", style: TextStyle(color: Colors.white)));
+                  return const Center(
+                      child: Text("Nenhum modelo de veículo encontrado.",
+                          style: TextStyle(color: Colors.white)));
                 }
 
                 final vehicleDocs = snapshot.data!.docs;
@@ -445,26 +504,35 @@ class _AdminScreenState extends State<AdminScreen> {
                     final doc = vehicleDocs[index];
                     final data = doc.data() as Map<String, dynamic>;
                     final vehicleType = vehicleTypeFromString(data['type']);
-                    final vehicleName = "${data['make'] ?? ''} ${data['model'] ?? ''}";
+                    final vehicleName =
+                        "${data['make'] ?? ''} ${data['model'] ?? ''}";
 
                     return Card(
                       color: const Color(0xFF2E2E32),
                       margin: const EdgeInsets.symmetric(vertical: 6.0),
                       child: ListTile(
-                        leading: Icon(vehicleType?.icon ?? Icons.help_outline, color: vehicleType?.displayColor ?? Colors.grey),
-                        title: Text(vehicleName, style: const TextStyle(color: Colors.white)),
-                        subtitle: Text("Tipo: ${vehicleType?.displayName ?? data['type'] ?? 'N/A'}", style: TextStyle(color: Colors.grey[400])),
+                        leading: Icon(vehicleType?.icon ?? Icons.help_outline,
+                            color: vehicleType?.displayColor ?? Colors.grey),
+                        title: Text(vehicleName,
+                            style: const TextStyle(color: Colors.white)),
+                        subtitle: Text(
+                            "Tipo: ${vehicleType?.displayName ?? data['type'] ?? 'N/A'}",
+                            style: TextStyle(color: Colors.grey[400])),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.edit_outlined, color: Colors.blueAccent, size: 20),
-                              onPressed: () => _showVehicleModelDialog(existingDoc: doc),
+                              icon: const Icon(Icons.edit_outlined,
+                                  color: Colors.blueAccent, size: 20),
+                              onPressed: () =>
+                                  _showVehicleModelDialog(existingDoc: doc),
                               tooltip: 'Editar',
                             ),
                             IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                              onPressed: () => _deleteVehicle(doc.id, vehicleName),
+                              icon: const Icon(Icons.delete_outline,
+                                  color: Colors.redAccent, size: 20),
+                              onPressed: () =>
+                                  _deleteVehicle(doc.id, vehicleName),
                               tooltip: 'Excluir',
                             ),
                           ],
@@ -475,7 +543,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 );
               },
             ),
-             const SizedBox(height: 80), 
+            const SizedBox(height: 80),
           ],
         ),
       ),

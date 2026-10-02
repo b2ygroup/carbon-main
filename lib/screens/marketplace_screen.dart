@@ -50,7 +50,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   Future<void> _purchaseWithStripe(Product product) async {
     setState(() => _isProcessingPurchase = true);
     try {
-      final String checkoutUrl = await _walletService.purchaseProductWithStripe(priceId: product.stripePriceId!);
+      final String checkoutUrl = await _walletService.purchaseProductWithStripe(
+          priceId: product.stripePriceId!);
       final uri = Uri.parse(checkoutUrl);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -74,14 +75,16 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     _isProcessingPurchase = false;
     showDialog(
       context: context,
-      barrierDismissible: !_isProcessingPurchase,
+      barrierDismissible: false,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
               backgroundColor: Colors.grey[900],
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: Text("Confirmar Resgate", style: GoogleFonts.orbitron(color: primaryColor)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              title: Text("Confirmar Resgate",
+                  style: GoogleFonts.orbitron(color: primaryColor)),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -90,54 +93,88 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     height: 100,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.network(product.imageUrl, fit: BoxFit.contain),
+                      child:
+                          Image.network(product.imageUrl, fit: BoxFit.contain),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text(product.name, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: textColor, fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(product.name,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                          color: textColor,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  Text(product.description, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: textColor.withAlpha((255 * 0.7).round()), fontSize: 14)),
+                  Text(product.description,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                          color: textColor.withAlpha((255 * 0.7).round()),
+                          fontSize: 14)),
                   const SizedBox(height: 20),
                   Chip(
-                    backgroundColor: Colors.amber.withAlpha((255 * 0.1).round()),
-                    avatar: const Icon(Icons.toll_outlined, color: Colors.amberAccent),
-                    label: Text('Custo: ${_coinFormatter.format(product.priceCoins)} B2Y Coins', style: GoogleFonts.orbitron(color: Colors.amberAccent, fontSize: 16, fontWeight: FontWeight.bold)),
+                    backgroundColor:
+                        Colors.amber.withAlpha((255 * 0.1).round()),
+                    avatar: const Icon(Icons.toll_outlined,
+                        color: Colors.amberAccent),
+                    label: Text(
+                        'Custo: ${_coinFormatter.format(product.priceCoins)} B2Y Coins',
+                        style: GoogleFonts.orbitron(
+                            color: Colors.amberAccent,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
               actionsAlignment: MainAxisAlignment.center,
               actions: [
                 if (!_isProcessingPurchase)
-                  TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar', style: TextStyle(color: Colors.white70))),
+                  TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancelar',
+                          style: TextStyle(color: Colors.white70))),
                 SizedBox(
                   width: 150,
                   height: 40,
                   child: _isProcessingPurchase
-                      ? const Center(child: SpinKitFadingCircle(color: primaryColor, size: 25))
+                      ? const Center(
+                          child: SpinKitFadingCircle(
+                              color: primaryColor, size: 25))
                       : ElevatedButton(
                           onPressed: () async {
                             if (userId == null) return;
                             setDialogState(() => _isProcessingPurchase = true);
-                            
-                            final result = await _walletService.executePurchase(userId: userId!, product: product);
-                            
+
+                            final result = await _walletService.executePurchase(
+                                userId: userId!, product: product);
+
                             setDialogState(() => _isProcessingPurchase = false);
-                            
+
                             if (!mounted) return;
-                            
+
                             Navigator.of(ctx).pop();
                             if (result == "success") {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('"${product.name}" resgatado com sucesso!'), backgroundColor: successColor, behavior: SnackBarBehavior.floating),
+                                SnackBar(
+                                    content: Text(
+                                        '"${product.name}" resgatado com sucesso!'),
+                                    backgroundColor: successColor,
+                                    behavior: SnackBarBehavior.floating),
                               );
                             } else {
-                              final errorMessage = result.replaceFirst("Exception: ", "");
+                              final errorMessage =
+                                  result.replaceFirst("Exception: ", "");
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Falha na compra: $errorMessage'), backgroundColor: errorColor, behavior: SnackBarBehavior.floating),
+                                SnackBar(
+                                    content:
+                                        Text('Falha na compra: $errorMessage'),
+                                    backgroundColor: errorColor,
+                                    behavior: SnackBarBehavior.floating),
                               );
                             }
                           },
-                          style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.black),
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryColor,
+                              foregroundColor: Colors.black),
                           child: const Text('Confirmar'),
                         ),
                 ),
@@ -158,7 +195,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        title: Text('Loja B2Y', style: GoogleFonts.rajdhani(fontWeight: FontWeight.w700, fontSize: 24)),
+        title: Text('Loja B2Y',
+            style: GoogleFonts.rajdhani(
+                fontWeight: FontWeight.w700, fontSize: 24)),
         backgroundColor: Colors.grey[900],
         elevation: 0,
         actions: [
@@ -170,8 +209,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 builder: (context, snapshot) {
                   final balance = snapshot.data ?? 0.0;
                   return Chip(
-                    avatar: const Icon(Icons.toll_outlined, color: Colors.amberAccent, size: 18),
-                    label: Text(_coinFormatter.format(balance), style: const TextStyle(fontWeight: FontWeight.bold, color: textColor)),
+                    avatar: const Icon(Icons.toll_outlined,
+                        color: Colors.amberAccent, size: 18),
+                    label: Text(_coinFormatter.format(balance),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, color: textColor)),
                     backgroundColor: Colors.black38,
                   );
                 },
@@ -183,13 +225,19 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         future: _fetchProducts(),
         builder: (context, productSnapshot) {
           if (productSnapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: SpinKitFadingCube(color: primaryColor, size: 50.0));
+            return const Center(
+                child: SpinKitFadingCube(color: primaryColor, size: 50.0));
           }
           if (productSnapshot.hasError) {
-            return Center(child: Text('Erro ao carregar produtos: ${productSnapshot.error}', style: const TextStyle(color: Colors.red)));
+            return Center(
+                child: Text(
+                    'Erro ao carregar produtos: ${productSnapshot.error}',
+                    style: const TextStyle(color: Colors.red)));
           }
           if (!productSnapshot.hasData || productSnapshot.data!.isEmpty) {
-            return const Center(child: Text('Nenhum produto disponível no momento.', style: TextStyle(color: Colors.white70)));
+            return const Center(
+                child: Text('Nenhum produto disponível no momento.',
+                    style: TextStyle(color: Colors.white70)));
           }
           final products = productSnapshot.data!;
           return GridView.builder(
@@ -204,10 +252,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             itemBuilder: (context, index) {
               final product = products[index];
               return _ProductCard(
-                product: product, 
-                formatter: _coinFormatter,
-                onTap: () => _handlePurchase(product)
-              );
+                  product: product,
+                  formatter: _coinFormatter,
+                  onTap: () => _handlePurchase(product));
             },
           ).animate().fadeIn(duration: 300.ms);
         },
@@ -220,11 +267,13 @@ class _ProductCard extends StatelessWidget {
   final Product product;
   final VoidCallback onTap;
   final NumberFormat formatter;
-  const _ProductCard({required this.product, required this.onTap, required this.formatter});
+  const _ProductCard(
+      {required this.product, required this.onTap, required this.formatter});
 
   @override
   Widget build(BuildContext context) {
-    final bool isRealMoneyPurchase = product.stripePriceId != null && product.stripePriceId!.isNotEmpty;
+    final bool isRealMoneyPurchase =
+        product.stripePriceId != null && product.stripePriceId!.isNotEmpty;
     final cardColor = Colors.grey[850]!.withAlpha(200);
 
     return Card(
@@ -248,10 +297,14 @@ class _ProductCard extends StatelessWidget {
                     fit: BoxFit.contain,
                     loadingBuilder: (context, child, loadingProgress) {
                       if (loadingProgress == null) return child;
-                      return const Center(child: SpinKitFadingCircle(color: _MarketplaceScreenState.primaryColor, size: 25));
+                      return const Center(
+                          child: SpinKitFadingCircle(
+                              color: _MarketplaceScreenState.primaryColor,
+                              size: 25));
                     },
                     errorBuilder: (context, error, stackTrace) {
-                      return const Icon(Icons.shopping_bag_outlined, color: Colors.grey, size: 40);
+                      return const Icon(Icons.shopping_bag_outlined,
+                          color: Colors.grey, size: 40);
                     },
                   ),
                 ),
@@ -260,14 +313,18 @@ class _ProductCard extends StatelessWidget {
             Expanded(
               flex: 3,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       product.name,
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: _MarketplaceScreenState.textColor, fontSize: 14),
+                      style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.w600,
+                          color: _MarketplaceScreenState.textColor,
+                          fontSize: 14),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -275,16 +332,23 @@ class _ProductCard extends StatelessWidget {
                     if (isRealMoneyPurchase && product.priceReal != null)
                       Text(
                         'R\$ ${product.priceReal!.toStringAsFixed(2)}',
-                        style: GoogleFonts.orbitron(color: _MarketplaceScreenState.successColor, fontWeight: FontWeight.bold, fontSize: 15),
+                        style: GoogleFonts.orbitron(
+                            color: _MarketplaceScreenState.successColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15),
                       )
                     else
                       Row(
                         children: [
-                          const Icon(Icons.toll_outlined, color: Colors.amberAccent, size: 16),
+                          const Icon(Icons.toll_outlined,
+                              color: Colors.amberAccent, size: 16),
                           const SizedBox(width: 4),
                           Text(
                             formatter.format(product.priceCoins),
-                            style: GoogleFonts.orbitron(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 15),
+                            style: GoogleFonts.orbitron(
+                                color: Colors.amberAccent,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15),
                           ),
                         ],
                       ),

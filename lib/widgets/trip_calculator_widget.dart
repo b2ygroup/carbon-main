@@ -14,7 +14,8 @@ import 'package:http/http.dart' as http;
 
 class TripCalculatorWidget extends StatefulWidget {
   const TripCalculatorWidget({super.key});
-  @override State<TripCalculatorWidget> createState() => _TripCalculatorWidgetState();
+  @override
+  State<TripCalculatorWidget> createState() => _TripCalculatorWidgetState();
 }
 
 class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
@@ -129,16 +130,18 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     }
 
     if (_googleApiKey.contains("SUA_CHAVE_API")) {
-        if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Configuração da API de direções incompleta.'), backgroundColor: Colors.redAccent),
-            );
-        }
-        return;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Configuração da API de direções incompleta.'),
+              backgroundColor: Colors.redAccent),
+        );
+      }
+      return;
     }
 
     if (_isCalculating) return;
-    
+
     setState(() {
       _isCalculating = true;
       _results = null;
@@ -148,7 +151,8 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     final destinationText = _destinationController.text.trim();
     final parts = _selectedVehicleDataString!.split('|');
     final vehicleId = parts[0];
-    final vehicleType = vehicleTypeFromString(parts.length > 1 ? parts[1] : null);
+    final vehicleType =
+        vehicleTypeFromString(parts.length > 1 ? parts[1] : null);
 
     if (vehicleType == null) {
       if (mounted) {
@@ -167,19 +171,24 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     try {
       final Uri directionsUrl = Uri.parse(
           'https://maps.googleapis.com/maps/api/directions/json?origin=${Uri.encodeComponent(originText)}&destination=${Uri.encodeComponent(destinationText)}&key=$_googleApiKey');
-      
-      final http.Response response = await http.get(directionsUrl).timeout(const Duration(seconds: 15));
+
+      final http.Response response =
+          await http.get(directionsUrl).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(response.body);
-        if (data['status'] == 'OK' && data['routes'] != null && data['routes'].isNotEmpty) {
-          final int distanceMeters = data['routes'][0]['legs'][0]['distance']['value'];
+        if (data['status'] == 'OK' &&
+            data['routes'] != null &&
+            data['routes'].isNotEmpty) {
+          final int distanceMeters =
+              data['routes'][0]['legs'][0]['distance']['value'];
           distanceKm = distanceMeters / 1000.0;
         } else {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text(data['error_message'] ?? 'Não foi possível encontrar a rota ou obter a distância.'),
+                  content: Text(data['error_message'] ??
+                      'Não foi possível encontrar a rota ou obter a distância.'),
                   backgroundColor: Colors.orange),
             );
           }
@@ -209,7 +218,8 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     }
 
     try {
-      final TripCalculationResult impactResults = await _carbonService.getTripCalculationResults(
+      final TripCalculationResult impactResults =
+          await _carbonService.getTripCalculationResults(
         distanceKm: distanceKm,
         vehicleType: vehicleType,
       );
@@ -249,9 +259,11 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
 
   Future<void> _saveManualTrip() async {
     if (_results == null || _currentUser == null) return;
-    
+
     if (!mounted) return;
-    setState(() { _isLoading = true; });
+    setState(() {
+      _isLoading = true;
+    });
     await Future.delayed(200.ms);
     try {
       final Map<String, dynamic> tripData = {
@@ -273,7 +285,7 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
         'calculationMethod': 'manual_route',
       };
       await FirebaseFirestore.instance.collection('trips').add(tripData);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -332,28 +344,35 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                       color: Colors.white)),
               const SizedBox(height: 25),
               if (_vehiclesLoading)
-                const Center(child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16.0),
-                    child: CircularProgressIndicator(strokeWidth: 2, color: secondaryColor)))
+                const Center(
+                    child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16.0),
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: secondaryColor)))
               else if (_vehicleDropdownItems.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: Text(
-                    _currentUser == null ? 'Faça login para carregar veículos.' : 'Nenhum veículo cadastrado.',
+                    _currentUser == null
+                        ? 'Faça login para carregar veículos.'
+                        : 'Nenhum veículo cadastrado.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: labelColor),
                   ),
                 )
               else
                 DropdownButtonFormField<String>(
-                  value: _selectedVehicleDataString,
+                  initialValue: _selectedVehicleDataString,
                   items: _vehicleDropdownItems,
-                  onChanged: _isCalculating ? null : (String? newValue) {
-                    if (newValue != _selectedVehicleDataString && _results != null) {
-                      setState(() => _results = null);
-                    }
-                    setState(() => _selectedVehicleDataString = newValue);
-                  },
+                  onChanged: _isCalculating
+                      ? null
+                      : (String? newValue) {
+                          if (newValue != _selectedVehicleDataString &&
+                              _results != null) {
+                            setState(() => _results = null);
+                          }
+                          setState(() => _selectedVehicleDataString = newValue);
+                        },
                   isExpanded: true,
                   decoration: _inputDecoration(
                     labelText: 'Selecione o Veículo *',
@@ -361,7 +380,8 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                   ),
                   dropdownColor: Colors.grey[850],
                   style: GoogleFonts.poppins(color: textColor, fontSize: 15),
-                  validator: (v) => v == null || v.isEmpty ? 'Selecione um veículo' : null,
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'Selecione um veículo' : null,
                 ).animate().fadeIn(),
               const SizedBox(height: 15),
               TextFormField(
@@ -371,7 +391,8 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                 decoration: _inputDecoration(
                     labelText: 'Origem (Ex: São Paulo, SP) *',
                     prefixIcon: Icons.trip_origin),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
               ).animate().fadeIn(delay: 100.ms),
               const SizedBox(height: 12),
               TextFormField(
@@ -381,13 +402,15 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                 decoration: _inputDecoration(
                     labelText: 'Destino (Ex: Rio de Janeiro, RJ) *',
                     prefixIcon: Icons.flag_outlined),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
               ).animate().fadeIn(delay: 150.ms),
               const SizedBox(height: 25),
               _isCalculating
-                  ? const Center(child: Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: SpinKitPulse(color: primaryColor, size: 30.0)))
+                  ? const Center(
+                      child: Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: SpinKitPulse(color: primaryColor, size: 30.0)))
                   : ElevatedButton.icon(
                       onPressed: _calculateTrip,
                       icon: const Icon(Icons.route_outlined, size: 20),
@@ -396,8 +419,10 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           backgroundColor: primaryColor,
                           foregroundColor: Colors.black87,
-                          textStyle: GoogleFonts.rajdhani(fontSize: 16, fontWeight: FontWeight.bold),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          textStyle: GoogleFonts.rajdhani(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                           elevation: 4),
                     ).animate().fadeIn(delay: 200.ms).scale(),
               AnimatedSize(
@@ -406,9 +431,15 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                 child: _results != null
                     ? Column(
                         children: [
-                          const Divider(height: 40, thickness: 0.5, indent: 20, endIndent: 20, color: Colors.grey),
+                          const Divider(
+                              height: 40,
+                              thickness: 0.5,
+                              indent: 20,
+                              endIndent: 20,
+                              color: Colors.grey),
                           Text('Resultados Estimados para a Rota:',
-                              style: GoogleFonts.orbitron(fontSize: 15, color: textColor)),
+                              style: GoogleFonts.orbitron(
+                                  fontSize: 15, color: textColor)),
                           const SizedBox(height: 18),
                           Wrap(
                             spacing: 10,
@@ -427,13 +458,19 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                               ),
                               IndicatorCard(
                                 isLoading: _isCalculating,
-                                title: _results!['isEmission'] ? 'EMISSÃO CO₂' : 'CO₂ EVITADO',
+                                title: _results!['isEmission']
+                                    ? 'EMISSÃO CO₂'
+                                    : 'CO₂ EVITADO',
                                 valueWidget: Text(
                                   '${(_results!['isEmission'] ? _results!['co2EmittedKg'] : _results!['co2SavedKg'])?.toStringAsFixed(2) ?? 'N/A'} kg',
                                   style: _getValueTextStyle(),
                                 ),
-                                icon: _results!['isEmission'] ? Icons.cloud_upload_outlined : Icons.shield_moon_outlined,
-                                accentColor: _results!['isEmission'] ? valueColorNegative : co2Color,
+                                icon: _results!['isEmission']
+                                    ? Icons.cloud_upload_outlined
+                                    : Icons.shield_moon_outlined,
+                                accentColor: _results!['isEmission']
+                                    ? valueColorNegative
+                                    : co2Color,
                               ),
                               IndicatorCard(
                                 isLoading: _isCalculating,
@@ -453,27 +490,36 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                                   style: _getValueTextStyle(),
                                 ),
                                 icon: Icons.attach_money_outlined,
-                                accentColor: (_results!['compensationCostBRL'] ?? 0) > 0 ? valueColorNegative : valueColorPositive,
+                                accentColor:
+                                    (_results!['compensationCostBRL'] ?? 0) > 0
+                                        ? valueColorNegative
+                                        : valueColorPositive,
                               ),
                             ],
                           ),
                           const SizedBox(height: 25),
                           if (!_isLoading && !_isCalculating)
                             Center(
-                              child: TextButton.icon(
-                                onPressed: _saveManualTrip,
-                                icon: const Icon(Icons.save_alt_rounded, size: 18),
-                                label: const Text('Registrar Viagem Calculada'),
-                                style: TextButton.styleFrom(
+                                child: TextButton.icon(
+                              onPressed: _saveManualTrip,
+                              icon:
+                                  const Icon(Icons.save_alt_rounded, size: 18),
+                              label: const Text('Registrar Viagem Calculada'),
+                              style: TextButton.styleFrom(
                                   foregroundColor: secondaryColor,
-                                  textStyle: GoogleFonts.rajdhani(fontWeight: FontWeight.w600)
-                                ),
-                              )
-                            )
+                                  textStyle: GoogleFonts.rajdhani(
+                                      fontWeight: FontWeight.w600)),
+                            ))
                           else if (_isLoading)
-                            const Center(child: Padding(
-                                padding: EdgeInsets.all(8.0),
-                                child: SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: secondaryColor)))),
+                            const Center(
+                                child: Padding(
+                                    padding: EdgeInsets.all(8.0),
+                                    child: SizedBox(
+                                        height: 24,
+                                        width: 24,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: secondaryColor)))),
                         ],
                       )
                     : const SizedBox.shrink(),
@@ -485,15 +531,21 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     );
   }
 
-  InputDecoration _inputDecoration({ required String labelText, required IconData prefixIcon }) {
+  InputDecoration _inputDecoration(
+      {required String labelText, required IconData prefixIcon}) {
     return InputDecoration(
         labelText: labelText,
-        labelStyle: GoogleFonts.poppins(textStyle:TextStyle(color: labelColor, fontSize: 14)),
-        prefixIcon: Padding(padding: const EdgeInsets.symmetric(horizontal: 12.0), child: Icon(prefixIcon, color: iconColor.withAlpha(204), size: 20)),
-        prefixIconConstraints: const BoxConstraints(minWidth:20, minHeight:20),
+        labelStyle: GoogleFonts.poppins(
+            textStyle: TextStyle(color: labelColor, fontSize: 14)),
+        prefixIcon: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0),
+            child: Icon(prefixIcon, color: iconColor.withAlpha(204), size: 20)),
+        prefixIconConstraints:
+            const BoxConstraints(minWidth: 20, minHeight: 20),
         filled: true,
         fillColor: inputFillColor,
-        contentPadding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
+        contentPadding:
+            const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12.0),
             borderSide: BorderSide(color: inputBorderColor.withAlpha(128))),
@@ -510,7 +562,6 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
             borderRadius: BorderRadius.circular(12.0),
             borderSide: BorderSide(color: errorColor, width: 1.5)),
         counterText: "",
-        errorStyle: TextStyle(color: errorColor.withAlpha(242), fontSize: 12)
-    );
+        errorStyle: TextStyle(color: errorColor.withAlpha(242), fontSize: 12));
   }
 }

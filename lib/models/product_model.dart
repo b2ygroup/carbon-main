@@ -10,12 +10,14 @@ class Product {
   final int priceCoins;
   final bool isActive;
   final Timestamp createdAt;
-  
-  // ▼▼▼ NOVOS CAMPOS ADICIONADOS ▼▼▼
+
+// ▼▼▼ NOVOS CAMPOS ADICIONADOS ▼▼▼
   // Preço em dinheiro real (ex: 29.90)
-  final double? priceReal; 
+  final double? priceReal;
   // ID do preço gerado no painel do Stripe (ex: price_1P8g8Y...)
-  final String? stripePriceId; 
+  final String? stripePriceId;
+  // Categoria da ação: 'plantio', 'compensacao_co2', 'preservacao', 'outro'
+  final String? category;
 
   Product({
     required this.id,
@@ -27,6 +29,7 @@ class Product {
     required this.createdAt,
     this.priceReal, // Adicionado ao construtor
     this.stripePriceId, // Adicionado ao construtor
+    this.category,
   });
 
   factory Product.fromFirestore(DocumentSnapshot doc) {
@@ -43,6 +46,7 @@ class Product {
       // Eles são lidos como opcionais, então não quebrarão seus produtos antigos.
       priceReal: (data['priceReal'] as num?)?.toDouble(),
       stripePriceId: data['stripePriceId'] as String?,
+      category: data['category'] as String?,
     );
   }
 }

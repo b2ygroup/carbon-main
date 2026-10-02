@@ -2,7 +2,8 @@
 import 'dart:ui';
 import 'package:carbon/screens/onboarding_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb; // Importante para a lógica web
+import 'package:flutter/foundation.dart'
+    show kIsWeb; // Importante para a lógica web
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
@@ -88,7 +89,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         );
       }
     } catch (err) {
-       if (mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ocorreu um erro inesperado.')),
         );
@@ -112,10 +113,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         throw Exception("Login com Google para mobile não implementado.");
       }
     } catch (err) {
-      if(mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Erro ao iniciar login com Google: $err"), backgroundColor: errorColor)
-        );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text("Erro ao iniciar login com Google: $err"),
+            backgroundColor: errorColor));
         setState(() => _isLoading = false);
       }
     }
@@ -126,48 +127,47 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       MaterialPageRoute(builder: (ctx) => const OnboardingScreen()),
     );
   }
-  
-  // O resto do ficheiro (build, _inputDecoration, etc.) continua igual ao que você forneceu...
-  // ...
-  // [CÓDIGO COMPLETO DA UI ABAIXO]
-  // ...
 
   void _showContactDialog() {
     showDialog(
-      context: context, 
-      builder: (ctx) => AlertDialog(
-        backgroundColor: cardBackgroundColor.withOpacity(0.95),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: cardBorderColor)
-        ),
-        title: Row(
-          children: [
-            const Icon(Icons.support_agent, color: primaryColor),
-            const SizedBox(width: 10),
-            Text("Entre em Contato", style: GoogleFonts.poppins(color: textColor, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildContactRow(Icons.public, "Website", "group-tau.vercel.app", "https://group-tau.vercel.app/"),
-            _buildContactRow(Icons.email_outlined, "Email", "b2ylion@gmail.com", "mailto:b2ylion@gmail.com"),
-            _buildContactRow(Icons.phone_iphone_rounded, "Celular", "+55 11 96552-0979", "https://wa.me/5511965520979"),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(), 
-            child: const Text("Fechar", style: TextStyle(color: secondaryColor))
-          )
-        ],
-      )
-    );
+        context: context,
+        builder: (ctx) => AlertDialog(
+              backgroundColor: cardBackgroundColor.withValues(alpha: 0.95),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: cardBorderColor)),
+              title: Row(
+                children: [
+                  const Icon(Icons.support_agent, color: primaryColor),
+                  const SizedBox(width: 10),
+                  Text("Entre em Contato",
+                      style: GoogleFonts.poppins(
+                          color: textColor, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildContactRow(Icons.public, "Website",
+                      "group-tau.vercel.app", "https://group-tau.vercel.app/"),
+                  _buildContactRow(Icons.email_outlined, "Email",
+                      "b2ylion@gmail.com", "mailto:b2ylion@gmail.com"),
+                  _buildContactRow(Icons.phone_iphone_rounded, "Celular",
+                      "+55 11 98232-3459", "https://wa.me/5511982323459"),
+                ],
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text("Fechar",
+                        style: TextStyle(color: secondaryColor)))
+              ],
+            ));
   }
-  
-  Widget _buildContactRow(IconData icon, String label, String value, String url) {
+
+  Widget _buildContactRow(
+      IconData icon, String label, String value, String url) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: InkWell(
@@ -176,7 +176,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           if (!await launchUrl(uri)) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: const Text('Não foi possível abrir o link.'), backgroundColor: errorColor),
+                SnackBar(
+                    content: const Text('Não foi possível abrir o link.'),
+                    backgroundColor: errorColor),
               );
             }
           }
@@ -189,8 +191,14 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: GoogleFonts.poppins(color: labelColor, fontSize: 12)),
-                Text(value, style: GoogleFonts.poppins(color: textColor, fontSize: 14, fontWeight: FontWeight.w500)),
+                Text(label,
+                    style:
+                        GoogleFonts.poppins(color: labelColor, fontSize: 12)),
+                Text(value,
+                    style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500)),
               ],
             )
           ],
@@ -198,7 +206,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       ),
     );
   }
-
 
   InputDecoration _inputDecoration({
     required String labelText,
@@ -219,9 +226,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         child: Icon(prefixIcon, color: iconColor, size: 22),
       ),
       prefixIconConstraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-      contentPadding: const EdgeInsets.symmetric(vertical: 18.0, horizontal: 16.0),
+      contentPadding:
+          const EdgeInsets.symmetric(vertical: 18.0, horizontal: 16.0),
       filled: true,
-      fillColor: Colors.black.withOpacity(0.1),
+      fillColor: Colors.black.withValues(alpha: 0.1),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14.0),
         borderSide: BorderSide(color: borderColor),
@@ -238,7 +246,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         borderRadius: BorderRadius.circular(14.0),
         borderSide: BorderSide(color: errorColor, width: 2.0),
       ),
-      errorStyle: TextStyle(color: errorColor.withOpacity(0.9), fontSize: 12),
+      errorStyle:
+          TextStyle(color: errorColor.withValues(alpha: 0.9), fontSize: 12),
     );
   }
 
@@ -257,7 +266,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           Text(
             "Desenvolvido por B2Y Group",
             style: GoogleFonts.poppins(
-              color: labelColor.withOpacity(0.7),
+              color: labelColor.withValues(alpha: 0.7),
               fontSize: 12,
             ),
           ),
@@ -267,9 +276,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
             tooltip: "Entrar em contato",
             onPressed: _showContactDialog,
           )
-          .animate(onPlay: (controller) => controller.repeat())
-          .shake(hz: 2, duration: 1500.ms, curve: Curves.easeInOutCubic)
-          .then(delay: 2000.ms),
+              .animate(onPlay: (controller) => controller.repeat())
+              .shake(hz: 2, duration: 1500.ms, curve: Curves.easeInOutCubic)
+              .then(delay: 2000.ms),
         ],
       ),
     );
@@ -282,8 +291,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.hub_outlined, size: 70, color: primaryColor)
-                  .animate().fadeIn().scale(),
+              Image.asset('assets/images/logo_carbon.png', height: 90)
+                  .animate()
+                  .fadeIn()
+                  .scale(),
               const SizedBox(height: 20),
               Text(
                 'B2Y Carbon Login',
@@ -301,7 +312,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                   child: Container(
                     padding: const EdgeInsets.all(30.0),
                     decoration: BoxDecoration(
-                      color: cardBackgroundColor.withOpacity(0.85),
+                      color: cardBackgroundColor.withValues(alpha: 0.85),
                       border: Border.all(color: cardBorderColor),
                       borderRadius: BorderRadius.circular(25.0),
                     ),
@@ -362,55 +373,62 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                           const SizedBox(height: 40),
                           if (_isLoading)
                             const Padding(
-                                padding: EdgeInsets.symmetric(
-                                    vertical: 10.0),
-                                child: SpinKitFadingCube(
-                                    color: primaryColor, size: 35.0),
-                              )
+                              padding: EdgeInsets.symmetric(vertical: 10.0),
+                              child: SpinKitFadingCube(
+                                  color: primaryColor, size: 35.0),
+                            )
                           else ...[
-                              ElevatedButton.icon(
-                                  icon: const Icon(Icons.login_rounded, size: 20),
-                                  label: const Text('ENTRAR'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: primaryColor,
-                                    foregroundColor: Colors.black,
-                                    minimumSize: const Size(double.infinity, 52),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(15.0),
-                                    ),
-                                    textStyle: GoogleFonts.poppins(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold),
-                                    elevation: 8,
-                                    shadowColor: primaryColor.withOpacity(0.6),
-                                  ),
-                                  onPressed: _submitLoginForm,
-                                ).animate().fadeIn().scale(),
-                              const SizedBox(height: 20),
-                              Row(
-                                children: [
-                                  const Expanded(child: Divider(color: inputBorderColor)),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                    child: Text("OU", style: GoogleFonts.poppins(color: labelColor, fontSize: 12)),
-                                  ),
-                                  const Expanded(child: Divider(color: inputBorderColor)),
-                                ],
-                              ),
-                              const SizedBox(height: 20),
-                              OutlinedButton.icon(
-                                icon: Image.asset('assets/images/google_logo.png', height: 20.0),
-                                label: const Text('Entrar com Google'),
-                                onPressed: _googleSignIn,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: textColor,
-                                  minimumSize: const Size(double.infinity, 52),
-                                  side: const BorderSide(color: inputBorderColor),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15.0)),
-                                  textStyle: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w500),
+                            ElevatedButton.icon(
+                              icon: const Icon(Icons.login_rounded, size: 20),
+                              label: const Text('ENTRAR'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: primaryColor,
+                                foregroundColor: Colors.black,
+                                minimumSize: const Size(double.infinity, 52),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15.0),
                                 ),
-                              ).animate().fadeIn(delay: 200.ms),
-                            ],
+                                textStyle: GoogleFonts.poppins(
+                                    fontSize: 16, fontWeight: FontWeight.bold),
+                                elevation: 8,
+                                shadowColor:
+                                    primaryColor.withValues(alpha: 0.6),
+                              ),
+                              onPressed: _submitLoginForm,
+                            ).animate().fadeIn().scale(),
+                            const SizedBox(height: 20),
+                            Row(
+                              children: [
+                                const Expanded(
+                                    child: Divider(color: inputBorderColor)),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  child: Text("OU",
+                                      style: GoogleFonts.poppins(
+                                          color: labelColor, fontSize: 12)),
+                                ),
+                                const Expanded(
+                                    child: Divider(color: inputBorderColor)),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+                            OutlinedButton.icon(
+                              icon: Image.asset('assets/images/google_logo.png',
+                                  height: 20.0),
+                              label: const Text('Entrar com Google'),
+                              onPressed: _googleSignIn,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: textColor,
+                                minimumSize: const Size(double.infinity, 52),
+                                side: const BorderSide(color: inputBorderColor),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(15.0)),
+                                textStyle: GoogleFonts.poppins(
+                                    fontSize: 16, fontWeight: FontWeight.w500),
+                              ),
+                            ).animate().fadeIn(delay: 200.ms),
+                          ],
                           const SizedBox(height: 10),
                           TextButton(
                             onPressed: _isLoading ? null : _goToRegisterFlow,

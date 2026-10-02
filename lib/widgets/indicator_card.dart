@@ -37,32 +37,33 @@ class IndicatorCard extends StatelessWidget {
           // O gradiente usa a accentColor para o preenchimento
           gradient: LinearGradient(
             colors: [
-              accentColor.withOpacity(0.4),
-              accentColor.withOpacity(0.1),
-              Colors.grey[900]!.withOpacity(0.3)
+              accentColor.withValues(alpha: 0.4),
+              accentColor.withValues(alpha: 0.1),
+              Colors.grey[900]!.withValues(alpha: 0.3)
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          border: Border.all(color: accentColor.withOpacity(0.8), width: 1.5),
+          border:
+              Border.all(color: accentColor.withValues(alpha: 0.8), width: 1.5),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, color: accentColor, size: 22),
-                  const SizedBox(width: 10),
+                  Icon(icon, color: accentColor, size: 20),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       title,
                       style: GoogleFonts.rajdhani(
                         color: accentColor,
                         fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                        fontSize: 13,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -73,12 +74,18 @@ class IndicatorCard extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: isLoading
-                      ? const Center(child: SpinKitFadingCircle(color: Colors.white, size: 30))
-                      : valueWidget,
+                      ? const Center(
+                          child: SpinKitFadingCircle(
+                              color: Colors.white, size: 26))
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: valueWidget,
+                        ),
                 ),
               ),
               if (actionButton != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Align(
                   alignment: Alignment.center,
                   child: actionButton!,

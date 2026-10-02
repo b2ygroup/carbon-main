@@ -4,12 +4,15 @@ import 'package:carbon/firebase_options.dart';
 import 'package:carbon/providers/trip_provider.dart';
 import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/providers/wallet_provider.dart';
-import 'package:carbon/screens/auth_gate.dart'; // Agora esta importação vai funcionar
+import 'package:carbon/screens/auth_gate.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:carbon/config/white_label_config.dart';
+import 'package:carbon/screens/basa/basa_splash_screen.dart';
+import 'package:carbon/screens/basa/basa_onboarding_screen.dart';
+import 'package:carbon/screens/basa/basa_cockpit_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,7 +42,6 @@ class MyApp extends StatelessWidget {
           colorScheme: const ColorScheme.dark(
             primary: Color(0xFF00BFFF),
             secondary: Color(0xFF00FFFF),
-            background: Color(0xFF1A1A2E),
             surface: Color(0xFF1E1E3F),
             error: Colors.redAccent,
           ),
@@ -54,7 +56,12 @@ class MyApp extends StatelessWidget {
         ],
         supportedLocales: const [Locale('pt', 'BR')],
         locale: const Locale('pt', 'BR'),
-        home: const AuthGate(),
+        home: isBasaVariant
+            ? const BasaSplashScreen(
+                nextScreen:
+                    BasaOnboardingScreen(nextScreen: BasaCockpitScreen()),
+              )
+            : const AuthGate(),
       ),
     );
   }

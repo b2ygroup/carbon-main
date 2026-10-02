@@ -29,8 +29,12 @@ class _BadgesScreenState extends State<BadgesScreen> {
     if (user == null) return [];
 
     // 1. Pega a definição de TODOS os emblemas
-    final allBadgesSnapshot = await FirebaseFirestore.instance.collection('badges').orderBy('order').get();
-    final allBadges = allBadgesSnapshot.docs.map((doc) => Badge.fromFirestore(doc)).toList();
+    final allBadgesSnapshot = await FirebaseFirestore.instance
+        .collection('badges')
+        .orderBy('order')
+        .get();
+    final allBadges =
+        allBadgesSnapshot.docs.map((doc) => Badge.fromFirestore(doc)).toList();
 
     // 2. Pega os IDs dos emblemas que o usuário já desbloqueou
     final unlockedBadgesSnapshot = await FirebaseFirestore.instance
@@ -38,7 +42,8 @@ class _BadgesScreenState extends State<BadgesScreen> {
         .doc(user.uid)
         .collection('unlocked_badges')
         .get();
-    final unlockedBadgeIds = unlockedBadgesSnapshot.docs.map((doc) => doc.id).toSet();
+    final unlockedBadgeIds =
+        unlockedBadgesSnapshot.docs.map((doc) => doc.id).toSet();
 
     // 3. Marca quais emblemas estão desbloqueados
     for (var badge in allBadges) {
@@ -46,7 +51,7 @@ class _BadgesScreenState extends State<BadgesScreen> {
         badge.isUnlocked = true;
       }
     }
-    
+
     return allBadges;
   }
 
@@ -56,7 +61,8 @@ class _BadgesScreenState extends State<BadgesScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('Meus Emblemas', style: GoogleFonts.orbitron(fontWeight: FontWeight.bold)),
+        title: Text('Meus Emblemas',
+            style: GoogleFonts.orbitron(fontWeight: FontWeight.bold)),
         backgroundColor: theme.appBarTheme.backgroundColor,
         elevation: theme.appBarTheme.elevation,
       ),
@@ -67,10 +73,14 @@ class _BadgesScreenState extends State<BadgesScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(child: Text('Erro ao carregar emblemas: ${snapshot.error}', style: const TextStyle(color: Colors.white70)));
+            return Center(
+                child: Text('Erro ao carregar emblemas: ${snapshot.error}',
+                    style: const TextStyle(color: Colors.white70)));
           }
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text('Nenhum emblema encontrado.', style: TextStyle(color: Colors.white70)));
+            return const Center(
+                child: Text('Nenhum emblema encontrado.',
+                    style: TextStyle(color: Colors.white70)));
           }
 
           final badges = snapshot.data!;
@@ -110,14 +120,16 @@ class BadgeWidget extends StatelessWidget {
         message: "${badge.name}\n${badge.description}",
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.symmetric(horizontal: 20),
-        textStyle: const TextStyle(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+            fontSize: 14, color: Colors.white, fontWeight: FontWeight.w600),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.85),
+          color: Colors.black.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Card(
           color: Colors.grey[850]?.withAlpha(150),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: Padding(
             padding: const EdgeInsets.all(8.0),
             child: Column(

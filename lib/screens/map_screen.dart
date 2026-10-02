@@ -21,47 +21,59 @@ class MapScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Eletropostos Próximos (Mockup)', style: GoogleFonts.rajdhani()),
+        title: Text('Eletropostos Próximos (Mockup)',
+            style: GoogleFonts.rajdhani()),
         backgroundColor: const Color(0xFF011A27), // Cor de fundo da AppBar
       ),
-      body: Column( // Column para ter o mapa e o Ad embaixo
+      body: Column(
+        // Column para ter o mapa e o Ad embaixo
         children: [
-          Expanded( // Stack ocupa o espaço restante
+          Expanded(
+            // Stack ocupa o espaço restante
             child: Stack(
               children: [
                 // Fundo simulando mapa escuro
                 Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [ const Color(0xFF011A27), const Color(0xFF002233), theme.scaffoldBackgroundColor ],
-                      begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0.0, 0.6, 1.0]
-                    ),
+                        colors: [
+                          const Color(0xFF011A27),
+                          const Color(0xFF002233),
+                          theme.scaffoldBackgroundColor
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.6, 1.0]),
                   ),
                 ),
 
                 // Ícones simulando eletropostos
-                LayoutBuilder( // Usa LayoutBuilder para obter o tamanho do Stack
-                  builder: (context, constraints) {
-                    return Stack( // Stack interna para os ícones
-                      children: stationPositions.map((pos) {
-                        return Positioned(
-                          left: constraints.maxWidth * (pos['x'] ?? 0.0) - 15, // Centraliza o ícone (ajuste -15)
-                          top: constraints.maxHeight * (pos['y'] ?? 0.0) - 15, // Centraliza o ícone (ajuste -15)
-                          child: Icon(
-                            Icons.ev_station,
+                LayoutBuilder(// Usa LayoutBuilder para obter o tamanho do Stack
+                    builder: (context, constraints) {
+                  return Stack(
+                    // Stack interna para os ícones
+                    children: stationPositions.map((pos) {
+                      return Positioned(
+                        left: constraints.maxWidth * (pos['x'] ?? 0.0) -
+                            15, // Centraliza o ícone (ajuste -15)
+                        top: constraints.maxHeight * (pos['y'] ?? 0.0) -
+                            15, // Centraliza o ícone (ajuste -15)
+                        child: Icon(Icons.ev_station,
                             color: Colors.lightGreenAccent[400],
                             size: 30,
-                            shadows: [ Shadow( color: Colors.black.withOpacity(0.5), blurRadius: 5, offset: const Offset(2, 2)) ]
-                          ),
-                        );
-                      }).toList(),
-                    );
-                  }
-                ),
+                            shadows: [
+                              Shadow(
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                  blurRadius: 5,
+                                  offset: const Offset(2, 2))
+                            ]),
+                      );
+                    }).toList(),
+                  );
+                }),
 
                 // Você pode adicionar um ícone para a localização do usuário também
                 // Ex: Positioned( bottom: 20, left: constraints.maxWidth * 0.5 - 15, child: Icon(Icons.my_location, color: Colors.blueAccent)),
-
               ],
             ),
           ),

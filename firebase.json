@@ -3,27 +3,43 @@
     "platforms": {
       "android": {
         "default": {
-          "projectId": "carbono-tracker-app",
-          "appId": "1:881045701473:android:7ba1d7874ff779a76f7b20",
+          "projectId": "b2y-carbon-app",
+          "appId": "1:544109164765:android:aa12e50fd04fddca1bc334",
           "fileOutput": "android/app/google-services.json"
         }
       },
       "dart": {
         "lib/firebase_options.dart": {
-          "projectId": "carbono-tracker-app",
+          "projectId": "b2y-carbon-app",
           "configurations": {
-            "android": "1:881045701473:android:7ba1d7874ff779a76f7b20",
-            "ios": "1:881045701473:ios:90233da05d354f546f7b20",
-            "macos": "1:881045701473:ios:90233da05d354f546f7b20",
-            "web": "1:881045701473:web:02082402fca3e5766f7b20",
-            "windows": "1:881045701473:web:072e1904d6ae94cb6f7b20"
+            "android": "1:544109164765:android:aa12e50fd04fddca1bc334",
+            "ios": "1:544109164765:ios:1ce2e7015714d01c1bc334",
+            "macos": "1:544109164765:ios:096df2f30909691d1bc334",
+            "web": "1:544109164765:web:7da43ee04f0083ab1bc334",
+            "windows": "1:544109164765:web:4a69a3698011dd581bc334"
           }
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "b2y-carbon-app",
+          "appId": "1:544109164765:ios:1ce2e7015714d01c1bc334",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "macos": {
+        "default": {
+          "projectId": "b2y-carbon-app",
+          "appId": "1:544109164765:ios:096df2f30909691d1bc334",
+          "uploadDebugSymbols": false,
+          "fileOutput": "macos/Runner/GoogleService-Info.plist"
         }
       }
     }
   },
   "hosting": {
-    "site": "carbono-tracker-app",
+    "site": "b2y-carbon-app",
     "public": "build/web",
     "ignore": [
       "firebase.json",
@@ -48,9 +64,14 @@
         "firebase-debug.*.log",
         "*.local"
       ],
-      "predeploy": [
-
-      ]
+      "predeploy": []
     }
-  ]
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
 }

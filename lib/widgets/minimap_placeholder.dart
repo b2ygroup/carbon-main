@@ -31,7 +31,7 @@ class _StreetMapBackgroundPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final paintSecondaryRoad = Paint()
-      ..color = roadColor.withOpacity(0.8)
+      ..color = roadColor.withValues(alpha: 0.8)
       ..strokeWidth = size.width * 0.02
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -43,66 +43,88 @@ class _StreetMapBackgroundPainter extends CustomPainter {
       final parkWidth = size.width * (random.nextDouble() * 0.2 + 0.15);
       final parkHeight = size.height * (random.nextDouble() * 0.2 + 0.15);
       canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(parkX, parkY, parkWidth, parkHeight), const Radius.circular(5)),
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(parkX, parkY, parkWidth, parkHeight),
+              const Radius.circular(5)),
           paintPark);
     }
 
     final paintBuilding = Paint()..color = buildingColor;
-    int numBlocks = 7 + random.nextInt(4); // Ajustado para menos blocos com mapa menor
+    int numBlocks =
+        7 + random.nextInt(4); // Ajustado para menos blocos com mapa menor
     for (int i = 0; i < numBlocks; i++) {
       double x = random.nextDouble() * size.width;
       double y = random.nextDouble() * size.height;
-      double w = size.width * (random.nextDouble() * 0.12 + 0.06); // Blocos um pouco menores
+      double w = size.width *
+          (random.nextDouble() * 0.12 + 0.06); // Blocos um pouco menores
       double h = size.height * (random.nextDouble() * 0.12 + 0.06);
       canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), const Radius.circular(1.5)),
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(x, y, w, h), const Radius.circular(1.5)),
           paintBuilding);
     }
 
     List<Offset> mainRoadPoints = [];
-    mainRoadPoints.add(Offset(0, size.height * (random.nextDouble() * 0.2 + 0.3)));
-    mainRoadPoints.add(Offset(size.width * 0.4, size.height * (random.nextDouble() * 0.3 + 0.25)));
-    mainRoadPoints.add(Offset(size.width * 0.7, size.height * (random.nextDouble() * 0.3 + 0.35)));
-    mainRoadPoints.add(Offset(size.width, size.height * (random.nextDouble() * 0.2 + 0.4)));
-    Path mainRoadPath1 = Path()..moveTo(mainRoadPoints[0].dx, mainRoadPoints[0].dy);
+    mainRoadPoints
+        .add(Offset(0, size.height * (random.nextDouble() * 0.2 + 0.3)));
+    mainRoadPoints.add(Offset(
+        size.width * 0.4, size.height * (random.nextDouble() * 0.3 + 0.25)));
+    mainRoadPoints.add(Offset(
+        size.width * 0.7, size.height * (random.nextDouble() * 0.3 + 0.35)));
+    mainRoadPoints.add(
+        Offset(size.width, size.height * (random.nextDouble() * 0.2 + 0.4)));
+    Path mainRoadPath1 = Path()
+      ..moveTo(mainRoadPoints[0].dx, mainRoadPoints[0].dy);
     for (int i = 1; i < mainRoadPoints.length; i++) {
       mainRoadPath1.lineTo(mainRoadPoints[i].dx, mainRoadPoints[i].dy);
     }
     canvas.drawPath(mainRoadPath1, paintMainRoad);
 
     mainRoadPoints.clear();
-    mainRoadPoints.add(Offset(size.width * (random.nextDouble() * 0.2 + 0.4), 0));
-    mainRoadPoints.add(Offset(size.width * (random.nextDouble() * 0.3 + 0.35), size.height * 0.45));
-    mainRoadPoints.add(Offset(size.width * (random.nextDouble() * 0.3 + 0.25), size.height * 0.75));
-    mainRoadPoints.add(Offset(size.width * (random.nextDouble() * 0.2 + 0.3), size.height));
-    Path mainRoadPath2 = Path()..moveTo(mainRoadPoints[0].dx, mainRoadPoints[0].dy);
+    mainRoadPoints
+        .add(Offset(size.width * (random.nextDouble() * 0.2 + 0.4), 0));
+    mainRoadPoints.add(Offset(
+        size.width * (random.nextDouble() * 0.3 + 0.35), size.height * 0.45));
+    mainRoadPoints.add(Offset(
+        size.width * (random.nextDouble() * 0.3 + 0.25), size.height * 0.75));
+    mainRoadPoints.add(
+        Offset(size.width * (random.nextDouble() * 0.2 + 0.3), size.height));
+    Path mainRoadPath2 = Path()
+      ..moveTo(mainRoadPoints[0].dx, mainRoadPoints[0].dy);
     for (int i = 1; i < mainRoadPoints.length; i++) {
       mainRoadPath2.lineTo(mainRoadPoints[i].dx, mainRoadPoints[i].dy);
     }
     canvas.drawPath(mainRoadPath2, paintMainRoad);
 
-    int numSecondaryRoads = 4 + random.nextInt(3); // Ajustado para menos estradas secundárias
+    int numSecondaryRoads =
+        4 + random.nextInt(3); // Ajustado para menos estradas secundárias
     for (int i = 0; i < numSecondaryRoads; i++) {
       double startX, startY, endX, endY;
       if (random.nextBool()) {
-        startX = 0; endX = size.width;
+        startX = 0;
+        endX = size.width;
         startY = endY = random.nextDouble() * size.height;
       } else {
-        startY = 0; endY = size.height;
+        startY = 0;
+        endY = size.height;
         startX = endX = random.nextDouble() * size.width;
       }
-      if (random.nextBool()) { endX *= (random.nextDouble() * 0.4 + 0.6); }
-      else { endY *= (random.nextDouble() * 0.4 + 0.6); }
-      canvas.drawLine(Offset(startX, startY), Offset(endX, endY), paintSecondaryRoad);
+      if (random.nextBool()) {
+        endX *= (random.nextDouble() * 0.4 + 0.6);
+      } else {
+        endY *= (random.nextDouble() * 0.4 + 0.6);
+      }
+      canvas.drawLine(
+          Offset(startX, startY), Offset(endX, endY), paintSecondaryRoad);
     }
   }
 
   @override
   bool shouldRepaint(covariant _StreetMapBackgroundPainter oldDelegate) {
     return oldDelegate.landColor != landColor ||
-           oldDelegate.roadColor != roadColor ||
-           oldDelegate.buildingColor != buildingColor ||
-           oldDelegate.parkColor != parkColor;
+        oldDelegate.roadColor != roadColor ||
+        oldDelegate.buildingColor != buildingColor ||
+        oldDelegate.parkColor != parkColor;
   }
 }
 
@@ -114,7 +136,8 @@ class MinimapPlaceholder extends StatelessWidget {
     this.showUserMarker = true,
   });
 
-  List<Alignment> _generateRandomAlignments(int count, {int seed = 123, bool avoidCenter = false}) {
+  List<Alignment> _generateRandomAlignments(int count,
+      {int seed = 123, bool avoidCenter = false}) {
     final random = math.Random(seed);
     return List.generate(count, (index) {
       double dx, dy;
@@ -126,19 +149,59 @@ class MinimapPlaceholder extends StatelessWidget {
     });
   }
 
-  Map<String, String> _generateFakeDataForStation(int index, Alignment alignment) {
+  Map<String, String> _generateFakeDataForStation(
+      int index, Alignment alignment) {
     // Seed consistente baseada no índice e na posição do marcador
-    final random = math.Random(index + alignment.x.hashCode + alignment.y.hashCode);
-    
-    List<String> nomes = ["Alpha Charge", "Beta Station", "Gamma Eletroposto", "Delta Energy", "Omega Grid", "Volt Point", "EcoCharge Hub"];
-    List<String> precos = ["R\$ 2,35/kWh", "R\$ 2,60/kWh", "R\$ 2,45/kWh", "Grátis (Promocional)", "R\$ 2,90/kWh", "R\$ 2,20/kWh (Noturno)"];
-    List<String> vagas = ["1/2 Vagas", "3/3 Vagas", "0/1 Vaga (Ocupado)", "2/4 Vagas", "Manutenção Programada", "1/1 Vaga"];
-    List<String> potencias = ["50 kW DC", "22 kW AC", "7.4 kW AC", "150 kW DC (Ultra Rápido)", "11 kW AC", "43 kW AC"];
-    List<String> bairros = ["Centro", "Jardins", "Distrito Industrial", "Vila Nova", "Parque Tecnológico", "Zona Sul", "Norte"];
+    final random =
+        math.Random(index + alignment.x.hashCode + alignment.y.hashCode);
+
+    List<String> nomes = [
+      "Alpha Charge",
+      "Beta Station",
+      "Gamma Eletroposto",
+      "Delta Energy",
+      "Omega Grid",
+      "Volt Point",
+      "EcoCharge Hub"
+    ];
+    List<String> precos = [
+      "R\$ 2,35/kWh",
+      "R\$ 2,60/kWh",
+      "R\$ 2,45/kWh",
+      "Grátis (Promocional)",
+      "R\$ 2,90/kWh",
+      "R\$ 2,20/kWh (Noturno)"
+    ];
+    List<String> vagas = [
+      "1/2 Vagas",
+      "3/3 Vagas",
+      "0/1 Vaga (Ocupado)",
+      "2/4 Vagas",
+      "Manutenção Programada",
+      "1/1 Vaga"
+    ];
+    List<String> potencias = [
+      "50 kW DC",
+      "22 kW AC",
+      "7.4 kW AC",
+      "150 kW DC (Ultra Rápido)",
+      "11 kW AC",
+      "43 kW AC"
+    ];
+    List<String> bairros = [
+      "Centro",
+      "Jardins",
+      "Distrito Industrial",
+      "Vila Nova",
+      "Parque Tecnológico",
+      "Zona Sul",
+      "Norte"
+    ];
 
     return {
       'Nome': nomes[random.nextInt(nomes.length)],
-      'Endereço': 'Rua das Palmeiras, ${random.nextInt(1200) + 50}, Bairro ${bairros[random.nextInt(bairros.length)]}',
+      'Endereço':
+          'Rua das Palmeiras, ${random.nextInt(1200) + 50}, Bairro ${bairros[random.nextInt(bairros.length)]}',
       'Preço': precos[random.nextInt(precos.length)],
       'Status': vagas[random.nextInt(vagas.length)],
       'Potência': potencias[random.nextInt(potencias.length)],
@@ -156,22 +219,27 @@ class MinimapPlaceholder extends StatelessWidget {
 
         return AlertDialog(
           backgroundColor: isDarkTheme ? Colors.grey[850] : Colors.grey[100],
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15.0)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(15.0)),
           titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical:10),
-          actionsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          actionsPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           title: Text(
             data['Nome'] ?? 'Detalhes do Eletroposto',
             style: GoogleFonts.orbitron(
-                color: isDarkTheme ? Colors.cyanAccent[100] : theme.primaryColor,
+                color:
+                    isDarkTheme ? Colors.cyanAccent[100] : theme.primaryColor,
                 fontSize: 18,
-                fontWeight: FontWeight.bold
-            ),
+                fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
             child: ListBody(
               children: data.entries.map((entry) {
-                if (entry.key == 'Nome') return const SizedBox.shrink(); // Não repetir nome
+                if (entry.key == 'Nome') {
+                  return const SizedBox.shrink(); // Não repetir nome
+                }
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 5.0),
                   child: RichText(
@@ -181,7 +249,10 @@ class MinimapPlaceholder extends StatelessWidget {
                         color: isDarkTheme ? Colors.white70 : Colors.black87,
                       ),
                       children: <TextSpan>[
-                        TextSpan(text: '${entry.key}: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        TextSpan(
+                            text: '${entry.key}: ',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
                         TextSpan(text: entry.value),
                       ],
                     ),
@@ -192,16 +263,26 @@ class MinimapPlaceholder extends StatelessWidget {
           ),
           actions: <Widget>[
             TextButton(
-              child: Text('Navegar (Sim.)', style: TextStyle(color: isDarkTheme ? Colors.amberAccent[100] : Colors.orange[700])),
+              child: Text('Navegar (Sim.)',
+                  style: TextStyle(
+                      color: isDarkTheme
+                          ? Colors.amberAccent[100]
+                          : Colors.orange[700])),
               onPressed: () {
                 Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Simulando navegação para ${data['Nome']}...'), duration: const Duration(seconds: 2), backgroundColor: Colors.blueAccent,)
-                );
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('Simulando navegação para ${data['Nome']}...'),
+                  duration: const Duration(seconds: 2),
+                  backgroundColor: Colors.blueAccent,
+                ));
               },
             ),
             TextButton(
-              child: Text('Fechar', style: TextStyle(color: isDarkTheme ? Colors.cyanAccent[100] : theme.primaryColor)),
+              child: Text('Fechar',
+                  style: TextStyle(
+                      color: isDarkTheme
+                          ? Colors.cyanAccent[100]
+                          : theme.primaryColor)),
               onPressed: () {
                 Navigator.of(context).pop();
               },
@@ -214,16 +295,21 @@ class MinimapPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const landColor = Color(0xFFECEFF1); // Cinza muito claro para terra (quase branco)
+    const landColor =
+        Color(0xFFECEFF1); // Cinza muito claro para terra (quase branco)
     const roadColor = Color(0xFFFFFFFF); // Estradas brancas
     const buildingColor = Color(0xFFCFD8DC); // Edifícios cinza claro azulado
     const parkColor = Color(0xFFC8E6C9); // Verde pastel bem claro para parques
 
-    final eletropostoMarkerColor = Colors.teal[600]!; // Teal para melhor destaque
+    final eletropostoMarkerColor =
+        Colors.teal[600]!; // Teal para melhor destaque
     final userMarkerColor = Colors.redAccent[400]!;
 
     // Ajustado para gerar menos estações devido ao tamanho menor do mapa
-    final stationPositions = _generateRandomAlignments(math.Random().nextInt(3) + 4, seed: 42, avoidCenter: showUserMarker); // 4 a 6 estações
+    final stationPositions = _generateRandomAlignments(
+        math.Random().nextInt(3) + 4,
+        seed: 42,
+        avoidCenter: showUserMarker); // 4 a 6 estações
 
     int stationIndex = 0;
 
@@ -231,11 +317,12 @@ class MinimapPlaceholder extends StatelessWidget {
       aspectRatio: 16 / 7.5, // <<--- TORNANDO MAIS COMPACTO (MENOS ALTO)
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10), // Bordas um pouco menos arredondadas
+          borderRadius:
+              BorderRadius.circular(10), // Bordas um pouco menos arredondadas
           border: Border.all(color: Colors.blueGrey[200]!, width: 0.7),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
+              color: Colors.black.withValues(alpha: 0.1),
               blurRadius: 3,
               offset: const Offset(0, 1.5),
             )
@@ -255,20 +342,27 @@ class MinimapPlaceholder extends StatelessWidget {
             ),
             ...stationPositions.map((alignment) {
               final currentIndex = stationIndex++;
-              final stationData = _generateFakeDataForStation(currentIndex, alignment);
+              final stationData =
+                  _generateFakeDataForStation(currentIndex, alignment);
               return GestureDetector(
                 onTap: () {
                   _showEletropostoDetails(context, stationData);
                 },
                 child: Align(
                   alignment: alignment,
-                  child: Tooltip( // Adiciona um Tooltip básico
+                  child: Tooltip(
+                    // Adiciona um Tooltip básico
                     message: stationData['Nome'],
                     child: Icon(
                       Icons.ev_station_rounded, // Ícone arredondado
                       color: eletropostoMarkerColor,
                       size: 19, // Marcadores um pouco menores
-                      shadows: [ Shadow( color: Colors.black.withOpacity(0.3), blurRadius: 2, offset: const Offset(0.5,0.5)) ],
+                      shadows: [
+                        Shadow(
+                            color: Colors.black.withValues(alpha: 0.3),
+                            blurRadius: 2,
+                            offset: const Offset(0.5, 0.5))
+                      ],
                     ),
                   ),
                 ),
@@ -281,22 +375,29 @@ class MinimapPlaceholder extends StatelessWidget {
                   Icons.person_pin_circle_rounded,
                   color: userMarkerColor,
                   size: 24,
-                   shadows: [ Shadow( color: Colors.black.withOpacity(0.3), blurRadius: 2, offset: const Offset(0.5,0.5)) ],
+                  shadows: [
+                    Shadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 2,
+                        offset: const Offset(0.5, 0.5))
+                  ],
                 ),
               ),
             Align(
               alignment: Alignment.bottomCenter,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.03),
-                  borderRadius: const BorderRadius.only(topLeft: Radius.circular(5), topRight: Radius.circular(5))
-                ),
+                    color: Colors.black.withValues(alpha: 0.03),
+                    borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(5),
+                        topRight: Radius.circular(5))),
                 child: Text(
                   'Eletropostos (Simulado)',
                   style: GoogleFonts.poppins(
                     fontSize: 7,
-                    color: Colors.black.withOpacity(0.55),
+                    color: Colors.black.withValues(alpha: 0.55),
                     fontWeight: FontWeight.w600,
                   ),
                 ),

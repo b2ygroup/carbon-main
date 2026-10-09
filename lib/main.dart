@@ -1,4 +1,4 @@
-// lib/main.dart (VERSÃO FINAL - VERIFIQUE SE O SEU ESTÁ ASSIM)
+// lib/main.dart
 
 import 'package:carbon/firebase_options.dart';
 import 'package:carbon/providers/trip_provider.dart';
@@ -9,10 +9,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:carbon/config/white_label_config.dart';
-import 'package:carbon/screens/basa/basa_splash_screen.dart';
-import 'package:carbon/screens/basa/basa_onboarding_screen.dart';
-import 'package:carbon/screens/basa/basa_cockpit_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,12 +52,7 @@ class MyApp extends StatelessWidget {
         ],
         supportedLocales: const [Locale('pt', 'BR')],
         locale: const Locale('pt', 'BR'),
-        home: isBasaVariant
-            ? const BasaSplashScreen(
-                nextScreen:
-                    BasaOnboardingScreen(nextScreen: BasaCockpitScreen()),
-              )
-            : const AuthGate(),
+        home: const AuthGate(),
       ),
     );
   }

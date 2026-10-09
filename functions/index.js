@@ -1809,3 +1809,5 @@ exports.getCompanyImpactRanking = onCall({region: "southamerica-east1"}, async (
 
   return {ranking};
 });
+
+Object.assign(exports, require("./construction"));

@@ -51,6 +51,14 @@ class _JourneySelectionScreenState extends State<JourneySelectionScreen> {
       'color': Colors.deepOrangeAccent[100]!,
     },
     {
+      'key': 'obras_construcao',
+      'icon': Icons.apartment_outlined,
+      'title': 'Obras e Construção',
+      'description':
+          'Meça o carbono dos materiais pelas notas fiscais da obra e registre reduções.',
+      'color': Colors.purpleAccent[100]!,
+    },
+    {
       'key': 'reciclagem',
       'icon': Icons.recycling_outlined,
       'title': 'Reciclagem',

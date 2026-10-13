@@ -2,6 +2,11 @@
 //
 // Discovery da empresa. Também recupera a escolha feita na tela de
 // Jornada (antes do PF/PJ), guardada temporariamente via SharedPreferences.
+//
+// Se a empresa escolheu jornadas e nenhuma delas envolve veículos (ex.: só
+// Obras e Construção ou só Área de Mata), as perguntas de frota são puladas:
+// a escolha é gravada e o app volta à raiz, onde o AuthGate abre a casca de
+// navegação. Sem jornada escolhida, o comportamento antigo continua.
 
 import 'package:carbon/screens/signup/company_vehicle_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -22,7 +27,12 @@ class CompanyDiscoveryScreen extends StatefulWidget {
 class _CompanyDiscoveryScreenState extends State<CompanyDiscoveryScreen> {
   static const Color primaryColor = Color(0xFF00BFFF);
   static const Color secondaryColor = Color(0xFF00FFFF);
+  static const List<String> _vehicleJourneys = [
+    'dirigir_ganhar',
+    'empresas_frota',
+  ];
 
+  bool _checking = true;
   bool _isSaving = false;
   String? _selectedFleetSize;
 
@@ -45,6 +55,50 @@ class _CompanyDiscoveryScreenState extends State<CompanyDiscoveryScreen> {
 
   bool get _canContinue =>
       _selectedFleetSize != null && _selectedVehicleTypes.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _decideFlow();
+  }
+
+  Future<void> _decideFlow() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pending = prefs.getStringList('pendingJourneySelection') ?? [];
+      final needsFleet = pending.isEmpty ||
+          pending.any((journey) => _vehicleJourneys.contains(journey));
+      if (!needsFleet) {
+        await _finishWithoutFleet(prefs, pending);
+        return;
+      }
+    } catch (e) {
+      debugPrint('Erro ao decidir fluxo do discovery da empresa: $e');
+    }
+    if (mounted) setState(() => _checking = false);
+  }
+
+  Future<void> _finishWithoutFleet(
+      SharedPreferences prefs, List<String> pending) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.user.uid)
+          .update({
+        'discoveryData': {
+          'initialJourneySelection': pending,
+          'answeredAt': FieldValue.serverTimestamp(),
+        },
+      });
+      await prefs.remove('pendingJourneySelection');
+    } catch (e) {
+      debugPrint('Erro ao salvar discovery da empresa sem frota: $e');
+      // Não bloqueia o cadastro por causa disso.
+    }
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
 
   Future<void> _saveAndContinue() async {
     setState(() => _isSaving = true);
@@ -82,6 +136,15 @@ class _CompanyDiscoveryScreenState extends State<CompanyDiscoveryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_checking) {
+      return Scaffold(
+        backgroundColor: Colors.grey[900],
+        body: const Center(
+          child: CircularProgressIndicator(color: primaryColor),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.grey[900],
       appBar: AppBar(

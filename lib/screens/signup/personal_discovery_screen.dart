@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:carbon/screens/dashboard_screen.dart';
 
 class PersonalDiscoveryScreen extends StatefulWidget {
   final User user;
@@ -70,12 +69,10 @@ class _PersonalDiscoveryScreenState extends State<PersonalDiscoveryScreen> {
     }
 
     if (mounted) {
-      // Decide a próxima tela pela jornada escolhida — só vai pra
-      // cadastro de veículo se "dirigir_ganhar" ou "empresas_frota"
-      // foram marcados. As outras jornadas (mata, reciclagem) ainda não
-      // têm tela de cadastro própria construída — por enquanto caem
-      // direto no Dashboard, sem forçar cadastro de veículo que não
-      // faz sentido pra elas.
+      // Só vai pra cadastro de veículo se "dirigir_ganhar" ou
+      // "empresas_frota" foram marcados. Nos demais casos (obras, mata,
+      // reciclagem) volta à raiz do app: o AuthGate abre a casca de
+      // navegação, que monta as abas conforme os segmentos escolhidos.
       final precisaDeVeiculo = pendingJourneys.contains('dirigir_ganhar') ||
           pendingJourneys.contains('empresas_frota');
 
@@ -84,13 +81,7 @@ class _PersonalDiscoveryScreenState extends State<PersonalDiscoveryScreen> {
           builder: (_) => VehicleRegistrationScreenForSignup(user: widget.user),
         ));
       } else {
-        // Ajuste aqui se DashboardScreen exigir parâmetro obrigatório
-        // (ex: `user: widget.user`) — não tenho certeza da assinatura
-        // exata do construtor, escrevi supondo que não exige nenhum.
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const DashboardScreen()),
-          (route) => false,
-        );
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     }
   }

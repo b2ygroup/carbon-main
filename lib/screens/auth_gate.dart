@@ -3,7 +3,7 @@
 import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/providers/wallet_provider.dart';
 import 'package:carbon/screens/auth_screen.dart';
-import 'package:carbon/screens/dashboard_screen.dart';
+import 'package:carbon/screens/segments/segment_shell_screen.dart';
 import 'package:carbon/screens/splash_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -52,7 +52,9 @@ class _AuthGateState extends State<AuthGate> {
             }
           });
 
-          return const DashboardScreen();
+          // Casca com barra de navegação: mostra só os segmentos que a pessoa
+          // escolheu (Veículos, Obras, Mata) mais a aba Conta.
+          return const SegmentShellScreen();
         }
 
         return const AuthScreen();

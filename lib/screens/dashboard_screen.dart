@@ -14,6 +14,7 @@ import 'package:carbon/providers/wallet_provider.dart';
 import 'package:carbon/screens/admin_hub_screen.dart';
 import 'package:carbon/screens/badges_screen.dart';
 import 'package:carbon/screens/buy_coins_screen.dart';
+import 'package:carbon/screens/construction/construction_home_screen.dart';
 import 'package:carbon/screens/fleet_management_screen.dart';
 import 'package:carbon/screens/forest_areas_list_screen.dart';
 import 'package:carbon/screens/idle_session_screen.dart';
@@ -154,9 +155,8 @@ class DigitalWalletCard extends StatelessWidget {
                 if (count == 0) return const SizedBox.shrink();
                 double totalPending = 0;
                 for (final doc in snapshot.data!.docs) {
-                  totalPending +=
-                      (doc.data() as Map<String, dynamic>)['amountBRL']
-                          as num? ??
+                  totalPending += (doc.data()
+                          as Map<String, dynamic>)['amountBRL'] as num? ??
                       0;
                 }
                 return Padding(
@@ -389,31 +389,31 @@ class _DashboardScreenState extends State<DashboardScreen>
           .where('userId', isEqualTo: user.uid)
           .snapshots()
           .listen(
-            (snapshot) {
-              if (FirebaseAuth.instance.currentUser == null) return;
+        (snapshot) {
+          if (FirebaseAuth.instance.currentUser == null) return;
 
-              final sum = snapshot.docs.fold(
-                0.0,
-                (prev, doc) =>
-                    prev +
-                    ((doc.data()['offsetAmountKg'] as num?)?.toDouble() ?? 0.0),
-              );
-              if (mounted) {
-                setState(() {
-                  _totalCo2Offset = sum;
-                  _isCo2OffsetLoading = false;
-                });
-              }
-            },
-            onError: (error) {
-              debugPrint("Erro ao ouvir CO2 compensado: $error");
-              if (mounted) {
-                setState(() {
-                  _isCo2OffsetLoading = false;
-                });
-              }
-            },
+          final sum = snapshot.docs.fold(
+            0.0,
+            (prev, doc) =>
+                prev +
+                ((doc.data()['offsetAmountKg'] as num?)?.toDouble() ?? 0.0),
           );
+          if (mounted) {
+            setState(() {
+              _totalCo2Offset = sum;
+              _isCo2OffsetLoading = false;
+            });
+          }
+        },
+        onError: (error) {
+          debugPrint("Erro ao ouvir CO2 compensado: $error");
+          if (mounted) {
+            setState(() {
+              _isCo2OffsetLoading = false;
+            });
+          }
+        },
+      );
     } else {
       _isCo2OffsetLoading = false;
     }
@@ -457,7 +457,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Future<void> _logVerificationAttempt({
     required String step, // 'plate' | 'odometer_start' | 'odometer_end'
     required String
-    outcome, // 'success' | 'mismatch' | 'unreadable' | 'cancelled'
+        outcome, // 'success' | 'mismatch' | 'unreadable' | 'cancelled'
     String? ocrResult,
     String? expectedPlate,
   }) async {
@@ -568,9 +568,8 @@ class _DashboardScreenState extends State<DashboardScreen>
               Text(
                 'Seu saldo atual: ${currentBalance.toStringAsFixed(4)}',
                 style: GoogleFonts.rajdhani(
-                  color: hasEnoughBalance
-                      ? Colors.greenAccent
-                      : Colors.redAccent,
+                  color:
+                      hasEnoughBalance ? Colors.greenAccent : Colors.redAccent,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
@@ -673,11 +672,11 @@ class _DashboardScreenState extends State<DashboardScreen>
           final Placemark place = placemarks.first;
           final String? city =
               (place.locality != null && place.locality!.isNotEmpty)
-              ? place.locality
-              : ((place.subAdministrativeArea != null &&
-                        place.subAdministrativeArea!.isNotEmpty)
-                    ? place.subAdministrativeArea
-                    : place.administrativeArea);
+                  ? place.locality
+                  : ((place.subAdministrativeArea != null &&
+                          place.subAdministrativeArea!.isNotEmpty)
+                      ? place.subAdministrativeArea
+                      : place.administrativeArea);
           if (city != null && city.isNotEmpty) return city;
         }
       } catch (e) {
@@ -1123,9 +1122,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         for (String lineContent in lines) {
           String trimmedLine = lineContent.trim();
           if (trimmedLine.isEmpty) continue;
-          String cleanedLineAlphanumeric = trimmedLine
-              .replaceAll(RegExp(r'[^A-Z0-9]'), '')
-              .toUpperCase();
+          String cleanedLineAlphanumeric =
+              trimmedLine.replaceAll(RegExp(r'[^A-Z0-9]'), '').toUpperCase();
           if (cleanedLineAlphanumeric.length >= 6 &&
               cleanedLineAlphanumeric.length <= 7) {
             plateCandidates.add(cleanedLineAlphanumeric);
@@ -1177,8 +1175,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   /// e nunca perde o processo por causa de uma foto ruim.
   Future<Map<String, String>?> _captureAndVerifyPlateLoop() async {
     final tripProvider = context.read<TripProvider>();
-    final registeredPlate =
-        tripProvider.selectedVehicle?.licensePlate
+    final registeredPlate = tripProvider.selectedVehicle?.licensePlate
             ?.replaceAll(RegExp(r'[^A-Z0-9]'), '')
             .toUpperCase() ??
         '';
@@ -1226,9 +1223,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         continue;
       }
 
-      final cleaned = ocrResult
-          .replaceAll(RegExp(r'[^A-Z0-9]'), '')
-          .toUpperCase();
+      final cleaned =
+          ocrResult.replaceAll(RegExp(r'[^A-Z0-9]'), '').toUpperCase();
 
       if (registeredPlate.isNotEmpty && cleaned != registeredPlate) {
         debugPrint(
@@ -1638,9 +1634,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                 result: results,
                 onCompensate: results.isEmission
                     ? () => _showCompensationDialog(
-                        co2ToOffset: results.co2EmittedKg,
-                        tripId: tripId,
-                      )
+                          co2ToOffset: results.co2EmittedKg,
+                          tripId: tripId,
+                        )
                     : null,
               ),
             ),
@@ -1794,9 +1790,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           final directionsData = json.decode(directionsResponse.body);
           if (directionsData['status'] == 'OK' &&
               (directionsData['routes'] as List).isNotEmpty) {
-            final int meters =
-                directionsData['routes'][0]['legs'][0]['distance']['value']
-                    as int;
+            final int meters = directionsData['routes'][0]['legs'][0]
+                ['distance']['value'] as int;
             routeDistanceKm = meters / 1000.0;
           }
         }
@@ -1805,8 +1800,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
 
       final bool isRealRoute = routeDistanceKm != null;
-      final double distanceInKm =
-          routeDistanceKm ??
+      final double distanceInKm = routeDistanceKm ??
           (Geolocator.distanceBetween(
                 originLocation.latitude,
                 originLocation.longitude,
@@ -1817,8 +1811,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       if (!mounted) return;
       setState(
-        () => _simulatedDistanceKmController.text = distanceInKm
-            .toStringAsFixed(1),
+        () => _simulatedDistanceKmController.text =
+            distanceInKm.toStringAsFixed(1),
       );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1952,9 +1946,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
     final distanceText = _simulatedDistanceKmController.text.trim().replaceAll(
-      ',',
-      '.',
-    );
+          ',',
+          '.',
+        );
     if (distanceText.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2058,8 +2052,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             'suffix': ' kg',
             'icon': Icons.smoke_free,
             'color': co2EmittedColor,
-            'action':
-                (netCo2ToOffset > 0.01 &&
+            'action': (netCo2ToOffset > 0.01 &&
                     !tripIndicatorsLoading &&
                     !_isCo2OffsetLoading)
                 ? TextButton(
@@ -2151,11 +2144,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     final tripProvider = context.watch<TripProvider>();
 
-    bool isCurrentlyProcessingImages =
-        tripProvider.isProcessingStartImages ||
+    bool isCurrentlyProcessingImages = tripProvider.isProcessingStartImages ||
         tripProvider.isProcessingEndImage;
-    bool canEditFields =
-        !tripProvider.isTracking &&
+    bool canEditFields = !tripProvider.isTracking &&
         !isCurrentlyProcessingImages &&
         !_isFetchingGpsTabOrigin &&
         !tripProvider.isLoadingGpsSave;
@@ -2233,8 +2224,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                 hintText: _isFetchingGpsTabOrigin
                     ? 'Detectando origem...'
                     : (_originController.text.isEmpty
-                          ? 'Não detectada ou digite'
-                          : ''),
+                        ? 'Não detectada ou digite'
+                        : ''),
                 hintStyle: TextStyle(color: subtleTextColor.withAlpha(128)),
                 isDense: true,
                 prefixIcon: _isFetchingGpsTabOrigin
@@ -2290,36 +2281,33 @@ class _DashboardScreenState extends State<DashboardScreen>
                 vehicleDisplayName:
                     tripProvider.selectedVehicle?.displayName ?? 'Veículo',
                 licensePlate: tripProvider.selectedVehicle?.licensePlate,
-                vehicleIcon:
-                    tripProvider.selectedVehicle?.vehicleType?.icon ??
+                vehicleIcon: tripProvider.selectedVehicle?.vehicleType?.icon ??
                     Icons.directions_car,
                 accentColor: accentColor,
               ).animate().fadeIn(),
               const SizedBox(height: 12),
               Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.route, color: accentColor, size: 24),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${tripProvider.currentDistanceKm.toStringAsFixed(2)} km',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: accentColor,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          SpinKitPulse(color: accentColor, size: 15.0),
-                        ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.route, color: accentColor, size: 24),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${tripProvider.currentDistanceKm.toStringAsFixed(2)} km',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: accentColor,
+                        ),
                       ),
-                    ),
-                  )
-                  .animate(onPlay: (c) => c.repeat())
-                  .shimmer(
+                      const SizedBox(width: 10),
+                      SpinKitPulse(color: accentColor, size: 15.0),
+                    ],
+                  ),
+                ),
+              ).animate(onPlay: (c) => c.repeat()).shimmer(
                     delay: 400.ms,
                     duration: 1000.ms,
                     color: Colors.white.withAlpha(26),
@@ -2327,8 +2315,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             ],
             const SizedBox(height: 16),
             Center(
-              child:
-                  (tripProvider.isLoadingGpsSave ||
+              child: (tripProvider.isLoadingGpsSave ||
                       tripProvider.isProcessingStartImages ||
                       tripProvider.isProcessingEndImage)
                   ? Padding(
@@ -2345,8 +2332,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                     )
                   : ElevatedButton.icon(
-                      onPressed:
-                          (tripProvider.selectedVehicle != null ||
+                      onPressed: (tripProvider.selectedVehicle != null ||
                               tripProvider.isTracking)
                           ? _toggleTracking
                           : null,
@@ -2383,9 +2369,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                           borderRadius: BorderRadius.circular(30),
                         ),
                         elevation: 8,
-                        shadowColor: tripProvider.isTracking
-                            ? errorColor
-                            : accentColor,
+                        shadowColor:
+                            tripProvider.isTracking ? errorColor : accentColor,
                         disabledBackgroundColor: Colors.grey[800],
                       ),
                     ).animate().scale(delay: 100.ms),
@@ -2516,109 +2501,106 @@ class _DashboardScreenState extends State<DashboardScreen>
                   context,
                 ).requestFocus(_simulatedDestinationFocusNode); // Move focus
               },
-              fieldViewBuilder:
-                  (
-                    BuildContext context,
-                    TextEditingController fieldTextEditingController,
-                    FocusNode fieldFocusNode,
-                    VoidCallback onFieldSubmitted,
-                  ) {
-                    if (_simulatedOriginController.text !=
-                        fieldTextEditingController.text) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) {
-                          fieldTextEditingController.text =
-                              _simulatedOriginController.text;
-                          fieldTextEditingController
-                              .selection = TextSelection.fromPosition(
-                            TextPosition(
-                              offset: fieldTextEditingController.text.length,
+              fieldViewBuilder: (
+                BuildContext context,
+                TextEditingController fieldTextEditingController,
+                FocusNode fieldFocusNode,
+                VoidCallback onFieldSubmitted,
+              ) {
+                if (_simulatedOriginController.text !=
+                    fieldTextEditingController.text) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      fieldTextEditingController.text =
+                          _simulatedOriginController.text;
+                      fieldTextEditingController.selection =
+                          TextSelection.fromPosition(
+                        TextPosition(
+                          offset: fieldTextEditingController.text.length,
+                        ),
+                      );
+                    }
+                  });
+                }
+                return TextFormField(
+                  controller: fieldTextEditingController,
+                  focusNode: _simulatedOriginFocusNode,
+                  onChanged: (text) => _simulatedOriginController.text = text,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Cidade Origem',
+                    labelStyle: TextStyle(color: subtleTextColor),
+                    hintText: 'Ex: São Paulo',
+                    hintStyle: TextStyle(
+                      color: subtleTextColor.withAlpha(128),
+                    ),
+                    isDense: true,
+                    prefixIcon: _isFetchingCurrentLocationCity
+                        ? const Padding(
+                            padding: EdgeInsets.all(12.0),
+                            child: SpinKitFadingCircle(
+                              color: Colors.cyanAccent,
+                              size: 20.0,
+                            ),
+                          )
+                        : IconButton(
+                            icon: Icon(
+                              Icons.my_location,
+                              color: accentColor,
+                            ),
+                            tooltip: 'Usar localização atual',
+                            onPressed: _getCurrentLocationForOrigin,
+                          ),
+                    filled: true,
+                    fillColor: Colors.black.withAlpha(51),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: accentColor),
+                    ),
+                  ),
+                );
+              },
+              optionsViewBuilder: (
+                BuildContext context,
+                AutocompleteOnSelected<String> onSelected,
+                Iterable<String> options,
+              ) {
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: Material(
+                    elevation: 4.0,
+                    color: Colors.grey[800],
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: 200,
+                        maxWidth: MediaQuery.of(context).size.width - 40,
+                      ),
+                      child: ListView.builder(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        itemCount: options.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          final String option = options.elementAt(index);
+                          return InkWell(
+                            onTap: () => onSelected(option),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Text(
+                                option,
+                                style: const TextStyle(color: Colors.white),
+                              ),
                             ),
                           );
-                        }
-                      });
-                    }
-                    return TextFormField(
-                      controller: fieldTextEditingController,
-                      focusNode: _simulatedOriginFocusNode,
-                      onChanged: (text) =>
-                          _simulatedOriginController.text = text,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        labelText: 'Cidade Origem',
-                        labelStyle: TextStyle(color: subtleTextColor),
-                        hintText: 'Ex: São Paulo',
-                        hintStyle: TextStyle(
-                          color: subtleTextColor.withAlpha(128),
-                        ),
-                        isDense: true,
-                        prefixIcon: _isFetchingCurrentLocationCity
-                            ? const Padding(
-                                padding: EdgeInsets.all(12.0),
-                                child: SpinKitFadingCircle(
-                                  color: Colors.cyanAccent,
-                                  size: 20.0,
-                                ),
-                              )
-                            : IconButton(
-                                icon: Icon(
-                                  Icons.my_location,
-                                  color: accentColor,
-                                ),
-                                tooltip: 'Usar localização atual',
-                                onPressed: _getCurrentLocationForOrigin,
-                              ),
-                        filled: true,
-                        fillColor: Colors.black.withAlpha(51),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: accentColor),
-                        ),
+                        },
                       ),
-                    );
-                  },
-              optionsViewBuilder:
-                  (
-                    BuildContext context,
-                    AutocompleteOnSelected<String> onSelected,
-                    Iterable<String> options,
-                  ) {
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 4.0,
-                        color: Colors.grey[800],
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: 200,
-                            maxWidth: MediaQuery.of(context).size.width - 40,
-                          ),
-                          child: ListView.builder(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            itemCount: options.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final String option = options.elementAt(index);
-                              return InkWell(
-                                onTap: () => onSelected(option),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Text(
-                                    option,
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 10),
             Autocomplete<String>(
@@ -2627,97 +2609,95 @@ class _DashboardScreenState extends State<DashboardScreen>
                 _simulatedDestinationController.text = selection;
                 _simulatedDestinationFocusNode.unfocus();
               },
-              fieldViewBuilder:
-                  (
-                    BuildContext context,
-                    TextEditingController fieldTextEditingController,
-                    FocusNode fieldFocusNode,
-                    VoidCallback onFieldSubmitted,
-                  ) {
-                    if (_simulatedDestinationController.text !=
-                        fieldTextEditingController.text) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) {
-                          fieldTextEditingController.text =
-                              _simulatedDestinationController.text;
-                          fieldTextEditingController
-                              .selection = TextSelection.fromPosition(
-                            TextPosition(
-                              offset: fieldTextEditingController.text.length,
+              fieldViewBuilder: (
+                BuildContext context,
+                TextEditingController fieldTextEditingController,
+                FocusNode fieldFocusNode,
+                VoidCallback onFieldSubmitted,
+              ) {
+                if (_simulatedDestinationController.text !=
+                    fieldTextEditingController.text) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      fieldTextEditingController.text =
+                          _simulatedDestinationController.text;
+                      fieldTextEditingController.selection =
+                          TextSelection.fromPosition(
+                        TextPosition(
+                          offset: fieldTextEditingController.text.length,
+                        ),
+                      );
+                    }
+                  });
+                }
+                return TextFormField(
+                  controller: fieldTextEditingController,
+                  focusNode: _simulatedDestinationFocusNode,
+                  onChanged: (text) =>
+                      _simulatedDestinationController.text = text,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Cidade Destino',
+                    labelStyle: TextStyle(color: subtleTextColor),
+                    hintText: 'Ex: Rio de Janeiro',
+                    hintStyle: TextStyle(
+                      color: subtleTextColor.withAlpha(128),
+                    ),
+                    isDense: true,
+                    prefixIcon: Icon(
+                      Icons.pin_drop_outlined,
+                      color: subtleTextColor,
+                    ),
+                    filled: true,
+                    fillColor: Colors.black.withAlpha(51),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: accentColor),
+                    ),
+                  ),
+                );
+              },
+              optionsViewBuilder: (
+                BuildContext context,
+                AutocompleteOnSelected<String> onSelected,
+                Iterable<String> options,
+              ) {
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: Material(
+                    elevation: 4.0,
+                    color: Colors.grey[800],
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: 200,
+                        maxWidth: MediaQuery.of(context).size.width - 40,
+                      ),
+                      child: ListView.builder(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        itemCount: options.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          final String option = options.elementAt(index);
+                          return InkWell(
+                            onTap: () => onSelected(option),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Text(
+                                option,
+                                style: const TextStyle(color: Colors.white),
+                              ),
                             ),
                           );
-                        }
-                      });
-                    }
-                    return TextFormField(
-                      controller: fieldTextEditingController,
-                      focusNode: _simulatedDestinationFocusNode,
-                      onChanged: (text) =>
-                          _simulatedDestinationController.text = text,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        labelText: 'Cidade Destino',
-                        labelStyle: TextStyle(color: subtleTextColor),
-                        hintText: 'Ex: Rio de Janeiro',
-                        hintStyle: TextStyle(
-                          color: subtleTextColor.withAlpha(128),
-                        ),
-                        isDense: true,
-                        prefixIcon: Icon(
-                          Icons.pin_drop_outlined,
-                          color: subtleTextColor,
-                        ),
-                        filled: true,
-                        fillColor: Colors.black.withAlpha(51),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: accentColor),
-                        ),
+                        },
                       ),
-                    );
-                  },
-              optionsViewBuilder:
-                  (
-                    BuildContext context,
-                    AutocompleteOnSelected<String> onSelected,
-                    Iterable<String> options,
-                  ) {
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 4.0,
-                        color: Colors.grey[800],
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: 200,
-                            maxWidth: MediaQuery.of(context).size.width - 40,
-                          ),
-                          child: ListView.builder(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            itemCount: options.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final String option = options.elementAt(index);
-                              return InkWell(
-                                onTap: () => onSelected(option),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Text(
-                                    option,
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 10),
             TextFormField(
@@ -3082,15 +3062,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: InkWell(
                     onTap: () =>
                         context.read<TripProvider>().selectVehicleForTrip(
-                          SelectedVehicleInfo(
-                            vehicleId: userVehicleId,
-                            vehicleType: vehicleType,
-                            displayName: displayName,
-                            licensePlate:
-                                vehicleData['licensePlate'] as String?,
-                            category: vehicleData['category'] as String?,
-                          ),
-                        ),
+                              SelectedVehicleInfo(
+                                vehicleId: userVehicleId,
+                                vehicleType: vehicleType,
+                                displayName: displayName,
+                                licensePlate:
+                                    vehicleData['licensePlate'] as String?,
+                                category: vehicleData['category'] as String?,
+                              ),
+                            ),
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -3110,9 +3090,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                         title: Text(
                           displayName,
                           style: TextStyle(
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.w500,
+                            fontWeight:
+                                isSelected ? FontWeight.bold : FontWeight.w500,
                             fontSize: 15,
                             color: Colors.white,
                           ),
@@ -3191,6 +3170,13 @@ class _DashboardScreenState extends State<DashboardScreen>
         ),
       ),
       _NavItem(
+        icon: Icons.apartment,
+        label: 'Obras',
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ConstructionHomeScreen()),
+        ),
+      ),
+      _NavItem(
         icon: Icons.star,
         label: 'Seja PRO',
         isHighlight: true,
@@ -3215,9 +3201,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildNavTile(_NavItem item) {
-    final Color accent = item.isHighlight
-        ? Colors.amberAccent[400]!
-        : Colors.cyanAccent[400]!;
+    final Color accent =
+        item.isHighlight ? Colors.amberAccent[400]! : Colors.cyanAccent[400]!;
     return Material(
       color: Colors.grey[900]!.withAlpha(140),
       borderRadius: BorderRadius.circular(14),
@@ -3228,9 +3213,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: item.isHighlight
-                  ? accent.withAlpha(102)
-                  : Colors.grey[800]!,
+              color:
+                  item.isHighlight ? accent.withAlpha(102) : Colors.grey[800]!,
               width: 1,
             ),
           ),
@@ -3319,8 +3303,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
                 String origin =
                     tripData['origin']?.toString() ?? 'Origem desconhecida';
-                String destination =
-                    tripData['destination']?.toString() ??
+                String destination = tripData['destination']?.toString() ??
                     'Destino desconhecido';
                 double distance =
                     (tripData['distanceKm'] as num?)?.toDouble() ?? 0.0;
@@ -3656,9 +3639,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SizedBox(
-                          height: MediaQuery.of(context).padding.top > 0
-                              ? 10
-                              : 20,
+                          height:
+                              MediaQuery.of(context).padding.top > 0 ? 10 : 20,
                         ),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3755,8 +3737,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                               color: Colors.white.withAlpha(204),
                               fontSize:
                                   (theme.textTheme.headlineSmall?.fontSize ??
-                                      24) *
-                                  0.85,
+                                          24) *
+                                      0.85,
                             ),
                           ),
                         ),

@@ -1,0 +1,147 @@
+// lib/services/biometric_login_service.dart
+//
+// Entrada com biometria (Face ID, impressão digital ou reconhecimento facial).
+// O e-mail e a senha ficam no armazenamento seguro do aparelho (Keychain no
+// iOS, EncryptedSharedPreferences/Keystore no Android) e só são lidos depois
+// que a pessoa passa pela biometria. Nada disso vai para o servidor.
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:local_auth/local_auth.dart';
+
+class SavedCredentials {
+  final String email;
+  final String password;
+  const SavedCredentials(this.email, this.password);
+}
+
+class BiometricLoginService {
+  BiometricLoginService._();
+
+  /// Credenciais do último login com senha, só na memória, para oferecer a
+  /// biometria logo depois que a pessoa entrar. Nunca é gravado em disco.
+  static SavedCredentials? pending;
+
+  static const String _kEnabled = 'b2y_bio_enabled';
+  static const String _kEmail = 'b2y_bio_email';
+  static const String _kPassword = 'b2y_bio_password';
+  static const String _kAsked = 'b2y_bio_asked';
+
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+
+  static final LocalAuthentication _auth = LocalAuthentication();
+
+  /// O aparelho tem biometria cadastrada e disponível?
+  static Future<bool> isAvailable() async {
+    if (kIsWeb) return false;
+    try {
+      final supported = await _auth.isDeviceSupported();
+      if (!supported) return false;
+      final canCheck = await _auth.canCheckBiometrics;
+      if (!canCheck) return false;
+      final types = await _auth.getAvailableBiometrics();
+      return types.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Nome amigável: "Face ID", "Impressão digital" ou "Biometria".
+  static Future<String> label() async {
+    try {
+      final types = await _auth.getAvailableBiometrics();
+      if (types.contains(BiometricType.face)) return 'Face ID';
+      if (types.contains(BiometricType.fingerprint)) return 'Impressão digital';
+    } catch (_) {}
+    return 'Biometria';
+  }
+
+  static Future<bool> isEnabled() async {
+    if (kIsWeb) return false;
+    try {
+      return (await _storage.read(key: _kEnabled)) == '1' &&
+          (await _storage.read(key: _kEmail)) != null &&
+          (await _storage.read(key: _kPassword)) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// A pessoa já respondeu à pergunta "quer entrar com biometria?"
+  static Future<bool> wasAsked() async {
+    try {
+      return (await _storage.read(key: _kAsked)) == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> markAsked() async {
+    try {
+      await _storage.write(key: _kAsked, value: '1');
+    } catch (_) {}
+  }
+
+  static Future<bool> enable(String email, String password) async {
+    try {
+      await _storage.write(key: _kEmail, value: email);
+      await _storage.write(key: _kPassword, value: password);
+      await _storage.write(key: _kEnabled, value: '1');
+      await _storage.write(key: _kAsked, value: '1');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> disable() async {
+    try {
+      await _storage.delete(key: _kEnabled);
+      await _storage.delete(key: _kEmail);
+      await _storage.delete(key: _kPassword);
+    } catch (_) {}
+  }
+
+  /// Pede a biometria e, se passar, devolve o e-mail e a senha guardados.
+  static Future<SavedCredentials?> authenticateAndRead({
+    String reason = 'Confirme sua identidade para entrar no B2Y Carbon',
+  }) async {
+    try {
+      final ok = await _auth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+      if (!ok) return null;
+      final email = await _storage.read(key: _kEmail);
+      final password = await _storage.read(key: _kPassword);
+      if (email == null || password == null) return null;
+      return SavedCredentials(email, password);
+    } on PlatformException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Exige biometria antes de uma ação sensível (ex.: ativar nas configurações).
+  static Future<bool> confirm(String reason) async {
+    try {
+      return await _auth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+}

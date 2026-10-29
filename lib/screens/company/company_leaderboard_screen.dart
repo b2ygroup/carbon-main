@@ -36,6 +36,20 @@ class _DriverRanking {
 }
 
 class _CompanyLeaderboardScreenState extends State<CompanyLeaderboardScreen> {
+  // O Firestore só aceita 30 valores por "whereIn": busca os motoristas em lotes.
+  Future<List<QueryDocumentSnapshot>> _loadUsers(List<String> ids) async {
+    final out = <QueryDocumentSnapshot>[];
+    for (var i = 0; i < ids.length; i += 30) {
+      final chunk = ids.sublist(i, i + 30 > ids.length ? ids.length : i + 30);
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .where(FieldPath.documentId, whereIn: chunk)
+          .get();
+      out.addAll(snap.docs);
+    }
+    return out;
+  }
+
   static const Color primaryColor = Color(0xFF00BFFF);
   static const Color goldColor = Color(0xFFFFD700);
   static const Color silverColor = Color(0xFFC0C0C0);
@@ -72,6 +86,9 @@ class _CompanyLeaderboardScreenState extends State<CompanyLeaderboardScreen> {
           final tripsByDriver = <String, _DriverRanking>{};
           for (final doc in tripSnapshot.data?.docs ?? []) {
             final data = doc.data() as Map<String, dynamic>;
+            // Só viagem aprovada pelo gestor entra no ranking (sem o campo = antiga, vale).
+            final approval = (data['approvalStatus'] as String?) ?? 'approved';
+            if (approval != 'approved') continue;
             final driverId = data['userId'] as String?;
             if (driverId == null) continue;
             final ranking = tripsByDriver.putIfAbsent(
@@ -93,19 +110,15 @@ class _CompanyLeaderboardScreenState extends State<CompanyLeaderboardScreen> {
             ));
           }
 
-          return FutureBuilder<QuerySnapshot>(
-            future: FirebaseFirestore.instance
-                .collection('users')
-                .where(FieldPath.documentId,
-                    whereIn: tripsByDriver.keys.toList())
-                .get(),
+          return FutureBuilder<List<QueryDocumentSnapshot>>(
+            future: _loadUsers(tripsByDriver.keys.toList()),
             builder: (context, usersSnapshot) {
               if (usersSnapshot.connectionState == ConnectionState.waiting) {
                 return const Center(
                     child: CircularProgressIndicator(color: primaryColor));
               }
 
-              for (final doc in usersSnapshot.data?.docs ?? []) {
+              for (final doc in usersSnapshot.data ?? <QueryDocumentSnapshot>[]) {
                 final ranking = tripsByDriver[doc.id];
                 if (ranking != null) {
                   ranking.name =

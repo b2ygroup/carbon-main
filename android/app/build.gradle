@@ -66,7 +66,9 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.release
-            minifyEnabled = true
+            // Minificação (R8) desligada: estava derrubando o app na abertura em aparelhos reais.
+            minifyEnabled = false
+            shrinkResources = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -74,4 +76,8 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:1.7.0"
 }

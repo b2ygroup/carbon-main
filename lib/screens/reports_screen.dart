@@ -48,20 +48,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
 
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('trips')
-          .where('userId', isEqualTo: user.uid)
-          .where('co2SavedKg', isGreaterThan: 0)
-          .orderBy('co2SavedKg')
-          .orderBy('endTime', descending: true)
-          .get();
+      // Viagens da própria conta E, no caso da empresa, as dos motoristas
+      // (companyId). Só entram as aprovadas pelo gestor; viagem aguardando ou
+      // recusada não conta. Sem filtro composto no servidor (não exige índice).
+      final col = FirebaseFirestore.instance.collection('trips');
+      final results = await Future.wait([
+        col.where('userId', isEqualTo: user.uid).get(),
+        col.where('companyId', isEqualTo: user.uid).get(),
+      ]);
+      final byId = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+      for (final snap in results) {
+        for (final doc in snap.docs) {
+          byId[doc.id] = doc;
+        }
+      }
+      final trips = byId.values
+          .where((doc) {
+            final d = doc.data();
+            final approval = (d['approvalStatus'] as String?) ?? 'approved';
+            final saved = (d['co2SavedKg'] as num?)?.toDouble() ?? 0;
+            return approval == 'approved' && saved > 0;
+          })
+          .map((doc) => TripReportData.fromFirestore(doc))
+          .toList();
 
-      if (snapshot.docs.isEmpty) {
+      if (trips.isEmpty) {
         if (mounted) setState(() => _isLoading = false);
         return;
       }
-      
-      final trips = snapshot.docs.map((doc) => TripReportData.fromFirestore(doc)).toList();
+
       _processDataForChart(trips);
 
     } catch (e) {

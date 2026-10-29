@@ -8,6 +8,7 @@ const {getFirestore, FieldValue} = require("firebase-admin/firestore");
 const corsLib = require("cors");
 const admin = require("firebase-admin");
 const Stripe = require("stripe");
+const fleetCore = require("./fleet_core");
 
 admin.initializeApp();
 
@@ -175,6 +176,11 @@ exports.createStripeCheckout = onCall({
   }
 });
 
+const stripeCore = require("./stripe_core").createStripeCore({db, FieldValue, logger});
+Object.assign(exports, require("./stripe_core").createStripeFunctions({
+  db, FieldValue, logger, stripe: () => new Stripe(process.env.STRIPE_SECRET_KEY, {apiVersion: "2024-06-20"}),
+}));
+
 exports.stripeWebhook = onRequest({
   region: "southamerica-east1",
   secrets: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
@@ -192,50 +198,16 @@ exports.stripeWebhook = onRequest({
     return;
   }
 
-  if (event.type === "checkout.session.completed") {
+  if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object;
-    logger.info("✅ Sessão de checkout concluída:", session.id);
-    const userId = session.metadata.firebaseUID;
-    const priceId = session.metadata.priceId;
-
-    if (!userId || !priceId) {
-      logger.error("ERRO CRÍTICO: userId ou priceId não encontrados na metadata!", session.id);
-      response.status(400).send("Dados da metadata ausentes.");
-      return;
-    }
-
+    logger.info(`Stripe: ${event.type}`, session.id);
     try {
-      const COIN_PACKAGE_BRONZE_ID = "price_...";
-      const COIN_PACKAGE_SILVER_ID = "price_...";
-      const COIN_PACKAGE_GOLD_ID = "price_...";
-      const CARBON_OFFSET_PRICE_ID = "price_1RnIIc4Ie0XV5ATGhfVx9F8R";
-
-      const userWalletRef = db.collection("wallets").doc(userId);
-
-      switch (priceId) {
-        case COIN_PACKAGE_BRONZE_ID:
-          await userWalletRef.set({balance: FieldValue.increment(100)}, {merge: true});
-          break;
-        case COIN_PACKAGE_SILVER_ID:
-          await userWalletRef.set({balance: FieldValue.increment(200)}, {merge: true});
-          break;
-        case COIN_PACKAGE_GOLD_ID:
-          await userWalletRef.set({balance: FieldValue.increment(300)}, {merge: true});
-          break;
-        case CARBON_OFFSET_PRICE_ID: {
-          const {co2ToOffset, costBRL} = session.metadata;
-          await db.collection("carbon_offsets").add({
-            userId: userId,
-            offsetAmountKg: parseFloat(co2ToOffset),
-            costBRL: parseFloat(costBRL),
-            createdAt: FieldValue.serverTimestamp(),
-            stripeSessionId: session.id,
-          });
-          break;
-        }
-        default:
-          logger.warn(`Price ID não reconhecido: ${priceId} para a sessão ${session.id}.`);
+      const result = await stripeCore.handleCheckoutPaid(session, {asyncSucceeded: event.type === "checkout.session.async_payment_succeeded"});
+      if (result.status === "bad-metadata") {
+        response.status(400).send("Dados da metadata ausentes.");
+        return;
       }
+      logger.info(`Stripe: sessão ${session.id} -> ${result.status}`);
     } catch (error) {
       logger.error(`Erro ao executar a lógica de negócio para a sessão ${session.id}:`, error);
       response.status(500).send("Erro interno ao processar o pagamento.");
@@ -373,288 +345,14 @@ exports.purchaseProduct = onCall({region: "southamerica-east1"}, async (request)
   });
 });
 
-exports.compensateCo2WithCoins = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const userId = request.auth.uid;
-  const {co2ToOffset, tripId} = request.data;
-  const coinsNeeded = Number(co2ToOffset);
-  if (!coinsNeeded || coinsNeeded <= 0) throw new HttpsError("invalid-argument", "co2ToOffset inválido.");
-
-  const walletRef = db.collection("wallets").doc(userId);
-
-  return db.runTransaction(async (transaction) => {
-    const walletSnap = await transaction.get(walletRef);
-    if (!walletSnap.exists) throw new HttpsError("not-found", "Carteira não encontrada.");
-    const balance = Number(walletSnap.data().balance || 0);
-    if (balance < coinsNeeded) throw new HttpsError("failed-precondition", "Saldo de B2Y Coins insuficiente.");
-
-    transaction.update(walletRef, {balance: FieldValue.increment(-coinsNeeded)});
-
-    const offsetRef = db.collection("carbon_offsets").doc();
-    transaction.set(offsetRef, {
-      userId, offsetAmountKg: coinsNeeded, coinsUsed: coinsNeeded,
-      method: "b2y_coins", tripId: tripId || null, createdAt: FieldValue.serverTimestamp(),
-    });
-
-    const txRef = db.collection("users").doc(userId).collection("transactions").doc();
-    transaction.set(txRef, {
-      userId, amount: -coinsNeeded, type: "carbon_offset",
-      description: `Compensação de ${coinsNeeded.toFixed(2)} kg de CO₂`, createdAt: FieldValue.serverTimestamp(),
-    });
-
-    return {success: true};
-  });
-});
-
-exports.createSellOrder = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const userId = request.auth.uid;
-  const {coinsToSell, pricePerCoin} = request.data;
-  const coins = Number(coinsToSell);
-  const price = Number(pricePerCoin);
-  if (!coins || coins <= 0) throw new HttpsError("invalid-argument", "coinsToSell inválido.");
-  if (!price || price <= 0) throw new HttpsError("invalid-argument", "pricePerCoin inválido.");
-
-  const walletRef = db.collection("wallets").doc(userId);
-  const userSnap = await db.collection("users").doc(userId).get();
-  const sellerName = userSnap.exists ? (userSnap.data().fullName || null) : null;
-
-  return db.runTransaction(async (transaction) => {
-    const walletSnap = await transaction.get(walletRef);
-    if (!walletSnap.exists) throw new HttpsError("not-found", "Carteira não encontrada.");
-    const data = walletSnap.data();
-    const totalBalance = Number(data.balance || 0);
-    const lockedBalance = Number(data.locked_balance || 0);
-    const available = totalBalance - lockedBalance;
-    if (available < coins) throw new HttpsError("failed-precondition", "Saldo disponível insuficiente.");
-
-    transaction.update(walletRef, {locked_balance: FieldValue.increment(coins)});
-
-    const orderRef = db.collection("sell_orders").doc();
-    transaction.set(orderRef, {
-      sellerId: userId, sellerName, coinsToSell: coins, pricePerCoin: price,
-      status: "active", createdAt: FieldValue.serverTimestamp(),
-    });
-
-    return {orderId: orderRef.id};
-  });
-});
-
-// Comprador clica em "Confirmar Recebimento das Coins" — isso NÃO
-// transfere nada ainda. Só trava a ordem (pra ninguém mais tentar
-// comprar a mesma) e cria um pedido pendente de aprovação manual, no
-// mesmo padrão já usado pelo PIX (pix_purchase_requests).
-exports.requestP2PPurchase = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const buyerId = request.auth.uid;
-  const {orderId} = request.data;
-  if (!orderId) throw new HttpsError("invalid-argument", "orderId ausente.");
-
-  const orderRef = db.collection("sell_orders").doc(orderId);
-
-  return db.runTransaction(async (transaction) => {
-    const orderSnap = await transaction.get(orderRef);
-    if (!orderSnap.exists || orderSnap.data().status !== "active") {
-      throw new HttpsError("failed-precondition", "Esta ordem não está mais disponível para compra.");
-    }
-    const order = orderSnap.data();
-    if (order.sellerId === buyerId) {
-      throw new HttpsError("failed-precondition", "Você não pode comprar sua própria ordem.");
-    }
-
-    const pendingRef = db.collection("pending_p2p_purchases").doc();
-    transaction.set(pendingRef, {
-      orderId,
-      sellerId: order.sellerId,
-      sellerName: order.sellerName || null,
-      buyerId,
-      coinsAmount: Number(order.coinsToSell),
-      pricePerCoin: Number(order.pricePerCoin),
-      status: "pending_admin_approval",
-      createdAt: FieldValue.serverTimestamp(),
-    });
-
-    // Trava a ordem pra ninguém mais tentar comprar enquanto está
-    // pendente de aprovação — se o admin rejeitar, isso volta pra "active".
-    transaction.update(orderRef, {status: "pending_purchase", pendingPurchaseId: pendingRef.id});
-
-    return {success: true, pendingId: pendingRef.id};
-  });
-});
-
-// Só admin chama isso — depois de confirmar, por fora do app, que o
-// pagamento combinado entre comprador e vendedor realmente aconteceu.
-// É só aqui que a transferência de coin de verdade acontece.
-exports.adminConfirmP2PPurchase = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Login necessário.");
-  const adminDoc = await db.collection("users").doc(request.auth.uid).get();
-  if (!adminDoc.exists || adminDoc.data().isAdmin !== true) {
-    throw new HttpsError("permission-denied", "Apenas administradores podem confirmar compras P2P.");
-  }
-
-  const {pendingId} = request.data;
-  if (!pendingId) throw new HttpsError("invalid-argument", "pendingId ausente.");
-
-  const pendingRef = db.collection("pending_p2p_purchases").doc(pendingId);
-
-  return db.runTransaction(async (transaction) => {
-    const pendingSnap = await transaction.get(pendingRef);
-    if (!pendingSnap.exists || pendingSnap.data().status !== "pending_admin_approval") {
-      throw new HttpsError("failed-precondition", "Este pedido não está mais pendente.");
-    }
-    const pending = pendingSnap.data();
-    const {orderId, sellerId, buyerId, coinsAmount} = pending;
-
-    const orderRef = db.collection("sell_orders").doc(orderId);
-    const buyerWalletRef = db.collection("wallets").doc(buyerId);
-    const sellerWalletRef = db.collection("wallets").doc(sellerId);
-    const buyerWalletSnap = await transaction.get(buyerWalletRef);
-    const sellerWalletSnap = await transaction.get(sellerWalletRef);
-    if (!buyerWalletSnap.exists || !sellerWalletSnap.exists) {
-      throw new HttpsError("not-found", "Carteira do comprador ou vendedor não encontrada.");
-    }
-
-    transaction.update(orderRef, {status: "completed", buyerId});
-    transaction.update(sellerWalletRef, {
-      balance: FieldValue.increment(-coinsAmount),
-      locked_balance: FieldValue.increment(-coinsAmount),
-    });
-    transaction.update(buyerWalletRef, {balance: FieldValue.increment(coinsAmount)});
-    transaction.update(pendingRef, {
-      status: "completed",
-      confirmedAt: FieldValue.serverTimestamp(),
-      confirmedBy: request.auth.uid,
-    });
-
-    const buyerTxRef = db.collection("users").doc(buyerId).collection("transactions").doc();
-    const sellerTxRef = db.collection("users").doc(sellerId).collection("transactions").doc();
-    transaction.set(buyerTxRef, {
-      amount: coinsAmount, type: "p2p_buy",
-      description: `Compra de ${coinsAmount} B2Y de ${pending.sellerName || "vendedor"}`,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-    transaction.set(sellerTxRef, {
-      amount: -coinsAmount, type: "p2p_sell",
-      description: `Venda de ${coinsAmount} B2Y para um usuário`,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-
-    return {success: true};
-  });
-});
-// Admin rejeita — devolve a ordem pro mercado (status "active" de novo),
-// sem mexer em carteira nenhuma, já que a transferência nunca chegou a
-// acontecer nessa nova versão do fluxo.
-exports.adminRejectP2PPurchase = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Login necessário.");
-  const adminDoc = await db.collection("users").doc(request.auth.uid).get();
-  if (!adminDoc.exists || adminDoc.data().isAdmin !== true) {
-    throw new HttpsError("permission-denied", "Apenas administradores podem rejeitar compras P2P.");
-  }
-
-  const {pendingId, reason} = request.data;
-  if (!pendingId) throw new HttpsError("invalid-argument", "pendingId ausente.");
-
-  const pendingRef = db.collection("pending_p2p_purchases").doc(pendingId);
-
-  return db.runTransaction(async (transaction) => {
-    const pendingSnap = await transaction.get(pendingRef);
-    if (!pendingSnap.exists || pendingSnap.data().status !== "pending_admin_approval") {
-      throw new HttpsError("failed-precondition", "Este pedido não está mais pendente.");
-    }
-    const {orderId} = pendingSnap.data();
-    const orderRef = db.collection("sell_orders").doc(orderId);
-
-    transaction.update(orderRef, {status: "active", pendingPurchaseId: FieldValue.delete()});
-    transaction.update(pendingRef, {
-      status: "rejected",
-      rejectedAt: FieldValue.serverTimestamp(),
-      rejectedBy: request.auth.uid,
-      rejectionReason: reason || null,
-    });
-
-    return {success: true};
-  });
-});
+// Mercado P2P (Trade): ver functions/p2p.js
+Object.assign(exports, require("./p2p").createP2PFunctions({db, FieldValue, logger}));
 
 // =================================================================
 // VIAGEM
 // =================================================================
 
-const FUEL_FACTORS = {
-  gasoline: 2.3, ethanol: 1.5, diesel: 2.7, gnv: 1.9,
-};
-
-const COMBUSTION_TABLE = {
-  carGasolineSmall: {kmpl: 14.0, fuel: "gasoline"},
-  carGasolineMedium: {kmpl: 11.5, fuel: "gasoline"},
-  carGasolineLarge: {kmpl: 8.5, fuel: "gasoline"},
-  carFlexSmall: {kmpl: 9.8, fuel: "ethanol"},
-  carFlexMedium: {kmpl: 8.0, fuel: "ethanol"},
-  carFlexLarge: {kmpl: 6.0, fuel: "ethanol"},
-  suvGasoline: {kmpl: 9.5, fuel: "gasoline"},
-  suvDiesel: {kmpl: 11.0, fuel: "diesel"},
-  suvFlex: {kmpl: 8.5, fuel: "ethanol"},
-  pickupDiesel: {kmpl: 9.0, fuel: "diesel"},
-  motoGasolineLowCc: {kmpl: 40.0, fuel: "gasoline"},
-  motoGasolineHighCc: {kmpl: 22.0, fuel: "gasoline"},
-  busDieselUrban: {kmpl: 2.8, fuel: "diesel"},
-  busDieselRoad: {kmpl: 3.5, fuel: "diesel"},
-  lightTruckDiesel: {kmpl: 6.0, fuel: "diesel"},
-  heavyTruckDiesel: {kmpl: 2.5, fuel: "diesel"},
-  gnv: {kmpl: 13.0, fuel: "gnv"},
-  gasoline: {kmpl: 11.5, fuel: "gasoline"},
-  alcohol: {kmpl: 8.0, fuel: "ethanol"},
-  diesel: {kmpl: 10.0, fuel: "diesel"},
-  flex: {kmpl: 10.0, fuel: "ethanol"},
-};
-
-const DISTANCE_FACTOR_TABLE = {
-  airplaneSingleProp: 0.39,
-  airplaneRegionalJet: 1.80,
-  airplaneJumboJet: 11.0,
-  boatRecreational: 1.7,
-  boatYachtDiesel: 20.0,
-};
-
-const GRID_EMISSION_FACTOR_BR = 0.075;
-const ELECTRIC_TABLE = {
-  carElectricCompact: {kwhpkm: 0.13, baseline: "carFlexMedium"},
-  electric: {kwhpkm: 0.13, baseline: "carFlexMedium"},
-  carElectricSedanSuv: {kwhpkm: 0.18, baseline: "carFlexMedium"},
-  suvElectric: {kwhpkm: 0.18, baseline: "carFlexMedium"},
-  motoElectric: {kwhpkm: 0.04, baseline: "motoGasolineLowCc"},
-  busElectric: {kwhpkm: 1.2, baseline: "busDieselUrban"},
-};
-const HYBRID_TYPES = ["carHybrid", "suvHybrid"];
-const CREDITS_PER_KG_CO2_SAVED = 0.1;
-
-function calculateCombustionEmissionKg(distanceKm, vehicleType) {
-  const distEntry = DISTANCE_FACTOR_TABLE[vehicleType];
-  if (distEntry) return distanceKm * distEntry;
-  const entry = COMBUSTION_TABLE[vehicleType];
-  if (!entry) return 0.0;
-  return (distanceKm / entry.kmpl) * FUEL_FACTORS[entry.fuel];
-}
-
-function calculateTripEmissions(vehicleType, distanceKm) {
-  if (HYBRID_TYPES.includes(vehicleType)) {
-    const emitted = calculateCombustionEmissionKg(distanceKm, "carGasolineSmall") * 0.5;
-    return {co2EmittedKg: emitted, co2SavedKg: 0, creditsEarned: 0, isEmission: true};
-  }
-
-  const electricEntry = ELECTRIC_TABLE[vehicleType];
-  if (electricEntry) {
-    const baselineEmissionKg = calculateCombustionEmissionKg(distanceKm, electricEntry.baseline);
-    const actualEmissionKg = distanceKm * electricEntry.kwhpkm * GRID_EMISSION_FACTOR_BR;
-    const saved = Math.max(0, baselineEmissionKg - actualEmissionKg);
-    const credits = saved * CREDITS_PER_KG_CO2_SAVED;
-    return {co2EmittedKg: 0, co2SavedKg: saved, creditsEarned: credits, isEmission: false};
-  }
-
-  const emission = calculateCombustionEmissionKg(distanceKm, vehicleType);
-  return {co2EmittedKg: emission, co2SavedKg: 0, creditsEarned: 0, isEmission: true};
-}
+const {calculateTripEmissions} = require("./emissions");
 
 async function resolveCompanyId(userId) {
   const ownDoc = await db.collection("users").doc(userId).get();
@@ -663,128 +361,6 @@ async function resolveCompanyId(userId) {
   if (ownData.companyId) return ownData.companyId;
   return null;
 }
-
-exports.finalizeTrip = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const userId = request.auth.uid;
-  const {
-    vehicleId, distanceKm, startTime, endTime, origin, destination,
-    plateImageURL, odometerStartImageURL, odometerEndImageURL,
-    recognizedPlateText, recognizedOdometerStartText, recognizedOdometerEndText,
-  } = request.data;
-
-  if (!vehicleId) throw new HttpsError("invalid-argument", "vehicleId ausente.");
-  const distance = Number(distanceKm);
-  if (!distance || distance <= 0.01) throw new HttpsError("invalid-argument", "Distância inválida.");
-  if (distance > 3000) throw new HttpsError("invalid-argument", "Distância implausível para uma única viagem — verifique o GPS.");
-
-  const vehicleSnap = await db.collection("vehicles").doc(vehicleId).get();
-  if (!vehicleSnap.exists) throw new HttpsError("not-found", "Veículo não encontrado.");
-  const vehicle = vehicleSnap.data();
-  if (vehicle.userId !== userId) {
-    throw new HttpsError("permission-denied", "Esse veículo não pertence a você.");
-  }
-
-  const registeredPlate = (vehicle.licensePlate || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
-  const ocrPlate = (recognizedPlateText || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
-  if (!registeredPlate || ocrPlate !== registeredPlate) {
-    throw new HttpsError("failed-precondition", "A placa fotografada não corresponde à do veículo cadastrado.");
-  }
-
-  let vehicleType = vehicle.type || null;
-  if (!vehicleType && vehicle.modelId) {
-    const modelSnap = await db.collection("vehicle_models").doc(vehicle.modelId).get();
-    if (modelSnap.exists) vehicleType = modelSnap.data().type || null;
-  }
-  if (!vehicleType) {
-    throw new HttpsError("failed-precondition", "Não foi possível determinar o tipo do veículo para calcular a emissão.");
-  }
-
-  // =================================================================
-  // Continuidade de hodômetro — sinaliza (nunca bloqueia) se o hodômetro
-  // inicial dessa viagem vier menor que o final da última viagem
-  // registrada desse veículo. Tolerância de 50km pra não confundir
-  // fraude com erro comum de leitura do OCR. Aparece marcada no
-  // histórico da viagem pra revisão do admin, não trava o motorista.
-  // =================================================================
-  const ODOMETER_REGRESSION_TOLERANCE_KM = 50;
-  let flaggedForReview = false;
-  let flagReason = null;
-
-  if (recognizedOdometerStartText) {
-    const newStartOdometer = parseInt(recognizedOdometerStartText, 10);
-    if (!isNaN(newStartOdometer)) {
-      try {
-        const priorTripsSnap = await db.collection("trips")
-            .where("vehicleId", "==", vehicleId)
-            .orderBy("endTime", "desc")
-            .limit(1)
-            .get();
-        if (!priorTripsSnap.empty) {
-          const priorTrip = priorTripsSnap.docs[0].data();
-          const priorEndOdometerText = priorTrip.recognizedOdometerEnd;
-          if (priorEndOdometerText) {
-            const priorEndOdometer = parseInt(priorEndOdometerText, 10);
-            if (!isNaN(priorEndOdometer) &&
-                newStartOdometer < priorEndOdometer - ODOMETER_REGRESSION_TOLERANCE_KM) {
-              flaggedForReview = true;
-              flagReason = `Hodômetro inicial (${newStartOdometer}) menor que o final da viagem anterior (${priorEndOdometer}).`;
-              logger.warn(`finalizeTrip: viagem sinalizada pra revisão — ${flagReason} (veículo ${vehicleId})`);
-            }
-          }
-        }
-      } catch (e) {
-        // Falha na checagem de continuidade nunca deve travar a viagem —
-        // só loga pra investigação (ex: índice do Firestore ainda não criado).
-        logger.error(`finalizeTrip: falha ao checar continuidade de hodômetro: ${e}`);
-      }
-    }
-  }
-
-  const results = calculateTripEmissions(vehicleType, distance);
-
-  const tripRef = db.collection("trips").doc();
-  const tripStart = startTime ? new Date(startTime) : new Date();
-  const tripEnd = endTime ? new Date(endTime) : new Date();
-  const companyId = await resolveCompanyId(userId);
-
-  await db.runTransaction(async (transaction) => {
-    transaction.set(tripRef, {
-      userId, vehicleId, vehicleType, distanceKm: distance,
-      startTime: tripStart, endTime: tripEnd,
-      durationMinutes: Math.round((tripEnd - tripStart) / 60000),
-      origin: origin || "Origem desconhecida",
-      destination: destination || "Destino desconhecido",
-      co2EmittedKg: results.co2EmittedKg,
-      co2SavedKg: results.co2SavedKg,
-      creditsEarned: results.creditsEarned,
-      createdAt: FieldValue.serverTimestamp(),
-      ...(companyId ? {companyId} : {}),
-      calculationMethod: "gps_server_verified",
-      plateImageURL: plateImageURL || null,
-      odometerStartImageURL: odometerStartImageURL || null,
-      odometerEndImageURL: odometerEndImageURL || null,
-      recognizedPlate: recognizedPlateText || null,
-      recognizedOdometerStart: recognizedOdometerStartText || null,
-      recognizedOdometerEnd: recognizedOdometerEndText || null,
-      flaggedForReview,
-      flagReason,
-    });
-
-    if (results.creditsEarned > 0) {
-      const walletRef = db.collection("wallets").doc(userId);
-      transaction.update(walletRef, {balance: FieldValue.increment(results.creditsEarned)});
-      const txRef = db.collection("users").doc(userId).collection("transactions").doc();
-      transaction.set(txRef, {
-        userId, amount: results.creditsEarned, type: "credit_earned",
-        description: "Créditos por viagem sustentável",
-        createdAt: FieldValue.serverTimestamp(),
-      });
-    }
-  });
-
-  return {tripId: tripRef.id, ...results, flaggedForReview};
-});
 
 // =================================================================
 // ESPERA / BOMBEAMENTO
@@ -821,8 +397,14 @@ exports.finalizeIdleSession = onCall({region: "southamerica-east1"}, async (requ
   const vehicleSnap = await db.collection("vehicles").doc(vehicleId).get();
   if (!vehicleSnap.exists) throw new HttpsError("not-found", "Veículo não encontrado.");
   const vehicle = vehicleSnap.data();
-  if (vehicle.userId !== userId) {
-    throw new HttpsError("permission-denied", "Esse veículo não pertence a você.");
+  const idleUser = await db.collection("users").doc(userId).get();
+  const idleData = idleUser.exists ? idleUser.data() : {};
+  if (idleData.driverActive === false) {
+    throw new HttpsError("permission-denied", "Seu acesso como motorista foi desativado pela empresa.");
+  }
+  const idleCompanyId = idleData.accountType === "PJ" ? userId : (idleData.companyId || null);
+  if (!fleetCore.canUseVehicle(vehicle, userId, idleCompanyId).allowed) {
+    throw new HttpsError("permission-denied", "Esse veículo não pertence a você nem à frota da sua empresa.");
   }
 
   const registeredPlate = (vehicle.licensePlate || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
@@ -1124,120 +706,11 @@ exports.scheduledForestAreaCheck = onSchedule({
 // FIPE
 // =================================================================
 
-const GENERIC_TYPE_BY_FUEL = {
-  gasoline: "gasoline",
-  alcohol: "alcohol",
-  diesel: "diesel",
-  flex: "flex",
-  electric: "electric",
-  gnv: "gnv",
-  hybrid: "carHybrid",
-};
-
-exports.ensureFipeVehicleModel = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const {make, model, year, category, fuelKey} = request.data;
-
-  if (!make || !model || !year || !category || !fuelKey) {
-    throw new HttpsError("invalid-argument", "Dados do veículo incompletos.");
-  }
-  const type = GENERIC_TYPE_BY_FUEL[fuelKey];
-  if (!type) {
-    throw new HttpsError("invalid-argument", "Combustível não reconhecido.");
-  }
-
-  const makeNorm = String(make).trim();
-  const modelNorm = String(model).trim();
-  const yearNum = Number(year);
-  if (!Number.isFinite(yearNum)) {
-    throw new HttpsError("invalid-argument", "Ano inválido.");
-  }
-
-  const existingSnap = await db.collection("vehicle_models")
-      .where("make", "==", makeNorm)
-      .where("model", "==", modelNorm)
-      .where("year", "==", yearNum)
-      .where("category", "==", category)
-      .limit(1)
-      .get();
-
-  if (!existingSnap.empty) {
-    return {modelId: existingSnap.docs[0].id, wasCreated: false};
-  }
-
-  const newModelRef = db.collection("vehicle_models").doc();
-  await newModelRef.set({
-    make: makeNorm,
-    model: modelNorm,
-    year: yearNum,
-    category,
-    fuel: fuelKey,
-    type,
-    source: "fipe_auto",
-    createdAt: FieldValue.serverTimestamp(),
-  });
-
-  return {modelId: newModelRef.id, wasCreated: true};
-});
-
 // =================================================================
 // CADASTRO DE VEÍCULO — checa placa duplicada e grava numa transação só,
 // no servidor. Evita o app precisar ler veículos de outros usuários
 // (bloqueado pelas regras de segurança) e fecha a brecha de corrida.
 // =================================================================
-
-exports.registerVehicle = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const userId = request.auth.uid;
-  const {modelId, licensePlate, year, category, nickname} = request.data;
-
-  if (!modelId) throw new HttpsError("invalid-argument", "modelId ausente.");
-  if (!licensePlate || typeof licensePlate !== "string") {
-    throw new HttpsError("invalid-argument", "Placa ausente.");
-  }
-  const normalizedPlate = licensePlate.trim().toUpperCase();
-  if (normalizedPlate.length < 7) {
-    throw new HttpsError("invalid-argument", "Placa inválida.");
-  }
-  const yearNum = Number(year);
-  if (!Number.isFinite(yearNum) || yearNum <= 0) {
-    throw new HttpsError("invalid-argument", "Ano inválido.");
-  }
-
-  const vehiclesRef = db.collection("vehicles");
-
-  return db.runTransaction(async (transaction) => {
-    const duplicateSnap = await transaction.get(
-        vehiclesRef.where("licensePlate", "==", normalizedPlate).limit(1));
-    if (!duplicateSnap.empty) {
-      throw new HttpsError("already-exists", "Essa placa já está cadastrada no sistema.");
-    }
-
-    const ownDocRef = db.collection("users").doc(userId);
-    const ownDoc = await transaction.get(ownDocRef);
-    const ownData = ownDoc.exists ? ownDoc.data() : {};
-    let companyId = null;
-    if (ownData.accountType === "PJ") {
-      companyId = userId;
-    } else if (ownData.companyId) {
-      companyId = ownData.companyId;
-    }
-
-    const newVehicleRef = vehiclesRef.doc();
-    transaction.set(newVehicleRef, {
-      userId,
-      modelId,
-      licensePlate: normalizedPlate,
-      year: yearNum,
-      nickname: nickname || null,
-      category: category || null,
-      createdAt: FieldValue.serverTimestamp(),
-      ...(companyId ? {companyId} : {}),
-    });
-
-    return {vehicleId: newVehicleRef.id};
-  });
-});
 
 // =================================================================
 // PREÇOS DO TRADE
@@ -1369,55 +842,6 @@ exports.confirmBulkPurchase = onCall({region: "southamerica-east1"}, async (requ
 
     return {success: true};
   });
-});
-
-// =================================================================
-// SELO VERDE
-// =================================================================
-
-const GREEN_SEAL_MIN_CO2_KG = 10000;
-const GREEN_SEAL_MIN_MONITORED_DAYS = 90;
-
-exports.checkGreenSealEligibility = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-  const {companyId} = request.data;
-  const targetCompanyId = companyId || request.auth.uid;
-
-  if (targetCompanyId !== request.auth.uid && request.auth.token.admin !== true) {
-    throw new HttpsError("permission-denied", "Sem permissão pra consultar essa empresa.");
-  }
-
-  const offsetsSnap = await db.collection("carbon_offsets").where("userId", "==", targetCompanyId).get();
-  let totalCo2Kg = 0;
-  offsetsSnap.forEach((doc) => {
-    totalCo2Kg += Number(doc.data().offsetAmountKg || 0);
-  });
-  const meetsCo2Criteria = totalCo2Kg >= GREEN_SEAL_MIN_CO2_KG;
-
-  const areasSnap = await db.collection("forest_areas").where("companyId", "==", targetCompanyId).get();
-  let hasQualifyingArea = false;
-  let qualifyingAreaName = null;
-  const now = Date.now();
-  areasSnap.forEach((doc) => {
-    const area = doc.data();
-    if (area.totalAlertsFound === 0 && area.lastCheckedAt && area.createdAt) {
-      const ageDays = (now - area.createdAt.toMillis()) / (24 * 3600 * 1000);
-      if (ageDays >= GREEN_SEAL_MIN_MONITORED_DAYS) {
-        hasQualifyingArea = true;
-        qualifyingAreaName = area.name;
-      }
-    }
-  });
-
-  return {
-    isEligible: meetsCo2Criteria && hasQualifyingArea,
-    totalCo2Kg,
-    meetsCo2Criteria,
-    co2ThresholdKg: GREEN_SEAL_MIN_CO2_KG,
-    hasQualifyingArea,
-    qualifyingAreaName,
-    monitoredDaysThreshold: GREEN_SEAL_MIN_MONITORED_DAYS,
-  };
 });
 
 // =================================================================
@@ -1721,95 +1145,22 @@ exports.recognizeText = onCall({
 // de segurança do cliente corretamente não deixariam ler direto.
 // =================================================================
 
-const COMPANY_TREE_KG_PER_TREE = 22.0;
-
-exports.getCompanyImpactRanking = onCall({region: "southamerica-east1"}, async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
-
-  const companiesSnap = await db.collection("users").where("accountType", "==", "PJ").get();
-  if (companiesSnap.empty) return {ranking: []};
-
-  const companyIds = companiesSnap.docs.map((d) => d.id);
-  const companyNames = {};
-  companiesSnap.forEach((doc) => {
-    companyNames[doc.id] = doc.data().fullName || "Empresa";
-  });
-
-  const impactByCompany = {};
-  companyIds.forEach((id) => {
-    impactByCompany[id] = {co2SavedKg: 0, offsetKg: 0};
-  });
-
-  // Impacto de frota — soma co2SavedKg de todas as viagens de cada empresa.
-  // Firestore não permite "where in" com mais de 30 valores; processa em
-  // lotes se a base de empresas crescer além disso.
-  for (let i = 0; i < companyIds.length; i += 30) {
-    const batch = companyIds.slice(i, i + 30);
-    const tripsSnap = await db.collection("trips")
-        .where("companyId", "in", batch)
-        .get();
-    tripsSnap.forEach((doc) => {
-      const data = doc.data();
-      const cid = data.companyId;
-      if (impactByCompany[cid]) {
-        impactByCompany[cid].co2SavedKg += Number(data.co2SavedKg || 0);
-      }
-    });
-  }
-
-  // Impacto de compensação direta — empresa sem frota (ou além da frota)
-  // que compra coin e compensa CO2 diretamente pela plataforma.
-  for (let i = 0; i < companyIds.length; i += 30) {
-    const batch = companyIds.slice(i, i + 30);
-    const offsetsSnap = await db.collection("carbon_offsets")
-        .where("userId", "in", batch)
-        .get();
-    offsetsSnap.forEach((doc) => {
-      const data = doc.data();
-      const uid = data.userId;
-      if (impactByCompany[uid]) {
-        impactByCompany[uid].offsetKg += Number(data.offsetAmountKg || 0);
-      }
-    });
-  }
-
-  // Elegibilidade ao Selo Verde, reaproveitando o mesmo critério de
-  // checkGreenSealEligibility — inline aqui pra não precisar de N
-  // chamadas separadas de função pra montar o ranking inteiro.
-  const areasSnap = await db.collection("forest_areas").get();
-  const hasQualifyingAreaByCompany = {};
-  const now = Date.now();
-  areasSnap.forEach((doc) => {
-    const area = doc.data();
-    const cid = area.companyId;
-    if (!cid || !impactByCompany[cid]) return;
-    if (area.totalAlertsFound === 0 && area.lastCheckedAt && area.createdAt) {
-      const ageDays = (now - area.createdAt.toMillis()) / (24 * 3600 * 1000);
-      if (ageDays >= GREEN_SEAL_MIN_MONITORED_DAYS) {
-        hasQualifyingAreaByCompany[cid] = true;
-      }
-    }
-  });
-
-  const ranking = companyIds.map((id) => {
-    const impact = impactByCompany[id];
-    const totalCo2Kg = impact.co2SavedKg + impact.offsetKg;
-    const hasGreenSeal = totalCo2Kg >= GREEN_SEAL_MIN_CO2_KG &&
-        !!hasQualifyingAreaByCompany[id];
-    return {
-      companyId: id,
-      companyName: companyNames[id],
-      totalCo2Kg,
-      treesEquivalent: Math.floor(totalCo2Kg / COMPANY_TREE_KG_PER_TREE),
-      hasGreenSeal,
-    };
-  }).filter((c) => c.totalCo2Kg > 0)
-      .sort((a, b) => b.totalCo2Kg - a.totalCo2Kg)
-      .slice(0, 20);
-
-  return {ranking};
-});
-
 Object.assign(exports, require("./construction"));
 
 Object.assign(exports, require("./segments"));
+Object.assign(exports, require("./inventory_audit").createInventoryFunctions({
+  db, FieldValue, Timestamp: admin.firestore.Timestamp, FieldPath: admin.firestore.FieldPath,
+}));
+Object.assign(exports, require("./certified_offsets"));
+Object.assign(exports, require("./engagement"));
+Object.assign(exports, require("./aviation"));
+Object.assign(exports, require("./fleet").createFleetFunctions({db, FieldValue, calculateTripEmissions, logger, auth: () => admin.auth()}));
+Object.assign(exports, require("./maps_proxy").createMapsFunctions({logger}));
+Object.assign(exports, require("./recycling").createRecyclingFunctions({db, FieldValue}));
+Object.assign(exports, require("./forest").createForestFunctions({db, FieldValue}));
+Object.assign(exports, require("./vehicles").createVehicleFunctions({db, FieldValue}));
+Object.assign(exports, require("./company_impact").createImpactFunctions({db, FieldValue}));
+Object.assign(exports, require("./plate_lookup").createPlateFunctions({db, FieldValue, logger}));
+Object.assign(exports, require("./incentives").createIncentiveFunctions({db, FieldValue}));
+Object.assign(exports, require("./product_footprint").createProductFunctions({db, FieldValue}));
+Object.assign(exports, require("./product_assurance").createAssuranceFunctions({db, FieldValue}));

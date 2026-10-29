@@ -31,12 +31,23 @@ class _GreenSealStatusScreenState extends State<GreenSealStatusScreen> {
       final callable =
           FirebaseFunctions.instanceFor(region: 'southamerica-east1')
               .httpsCallable('checkGreenSealEligibility');
-      final response = await callable.call<Map<String, dynamic>>({});
-      setState(() => _result = response.data);
-    } catch (e) {
-      setState(() => _error = 'Erro ao verificar elegibilidade: $e');
+      final response = await callable.call<dynamic>({});
+      final raw = response.data;
+      final data = raw is Map
+          ? raw.map((k, v) => MapEntry(k.toString(), v))
+          : <String, dynamic>{};
+      if (!mounted) return;
+      setState(() => _result = data);
+    } on FirebaseFunctionsException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message ??
+          'Não foi possível verificar o Selo Verde agora. Tente de novo.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error =
+          'Sem conexão. Confira a internet e tente de novo.');
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -54,8 +65,24 @@ class _GreenSealStatusScreenState extends State<GreenSealStatusScreen> {
           ? const Center(child: CircularProgressIndicator(color: primaryColor))
           : _error != null
               ? Center(
-                  child: Text(_error!,
-                      style: const TextStyle(color: Colors.redAccent)))
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.redAccent)),
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Tentar de novo'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : _buildContent(),
     );
   }
@@ -69,7 +96,12 @@ class _GreenSealStatusScreenState extends State<GreenSealStatusScreen> {
     final meetsCo2 = result['meetsCo2Criteria'] as bool? ?? false;
     final hasArea = result['hasQualifyingArea'] as bool? ?? false;
     final areaName = result['qualifyingAreaName'] as String?;
-    final monitoredDays = result['monitoredDaysThreshold'] as int? ?? 90;
+    final monitoredDays =
+        (result['monitoredDaysThreshold'] as num?)?.toInt() ?? 90;
+    final avoided = (result['avoidedKg'] as num?)?.toDouble() ?? 0.0;
+    final offset = (result['offsetKg'] as num?)?.toDouble() ?? 0.0;
+    final progress =
+        co2Threshold > 0 ? (totalCo2 / co2Threshold).clamp(0.0, 1.0) : 0.0;
 
     return Padding(
       padding: const EdgeInsets.all(20.0),
@@ -108,9 +140,22 @@ class _GreenSealStatusScreenState extends State<GreenSealStatusScreen> {
           const SizedBox(height: 24),
           _criterionCard(
             met: meetsCo2,
-            title: 'CO2 compensado',
+            title: 'Impacto de CO₂ (evitado + compensado)',
             detail:
-                '${totalCo2.toStringAsFixed(0)} kg de ${co2Threshold.toStringAsFixed(0)} kg necessários',
+                '${totalCo2.toStringAsFixed(0)} kg de ${co2Threshold.toStringAsFixed(0)} kg necessários\n'
+                'Evitado em viagens: ${avoided.toStringAsFixed(0)} kg · Compensado com B2Y Coin: ${offset.toStringAsFixed(0)} kg',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: Colors.white12,
+                color: primaryColor,
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           _criterionCard(
@@ -122,7 +167,8 @@ class _GreenSealStatusScreenState extends State<GreenSealStatusScreen> {
           ),
           const Spacer(),
           const Text(
-            'O Selo Verde exige os dois critérios: só compensar não basta, é preciso ter uma área monitorada por satélite comprovando preservação real.',
+            'O Selo Verde exige os dois critérios: só compensar não basta, é preciso ter uma área monitorada por satélite comprovando preservação real. '
+            'É um critério interno da B2Y Carbon, em fase de testes — não é certificação nem auditoria.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white38, fontSize: 11.5),
           ),

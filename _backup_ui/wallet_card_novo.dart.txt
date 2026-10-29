@@ -1,0 +1,356 @@
+class DigitalWalletCard extends StatelessWidget {
+  const DigitalWalletCard({super.key});
+
+  static final NumberFormat _brl =
+      NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+  static final NumberFormat _coins = NumberFormat('#,##0.00', 'pt_BR');
+
+  @override
+  Widget build(BuildContext context) {
+    final userProvider = context.watch<UserProvider>();
+    final walletProvider = context.watch<WalletProvider>();
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+
+    final userName = userProvider.userName ?? 'Usuário';
+    final balance = walletProvider.balance;
+    final isLoading = walletProvider.isLoading;
+    final brlValue = _brl.format(balance * kPricePerCoin);
+    final coinsText = _coins.format(balance);
+    final initial = userName.trim().isEmpty
+        ? 'U'
+        : userName.trim().substring(0, 1).toUpperCase();
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0E4D4A), Color(0xFF13293D), Color(0xFF1A1A2E)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: Colors.white.withAlpha(24)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF00E5C3).withAlpha(36),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -40,
+              top: -50,
+              child: Container(
+                width: 160,
+                height: 160,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF00E5C3).withAlpha(22),
+                ),
+              ),
+            ),
+            Positioned(
+              left: -30,
+              bottom: -60,
+              child: Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withAlpha(10),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(22),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.account_balance_wallet_outlined,
+                                color: Color(0xFF5CFFE0), size: 15),
+                            const SizedBox(width: 6),
+                            Text(
+                              'B2Y Wallet',
+                              style: GoogleFonts.rajdhani(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      Flexible(
+                        child: Text(
+                          userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.rajdhani(
+                            color: Colors.white.withAlpha(190),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: Colors.white.withAlpha(30),
+                        child: Text(
+                          initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Saldo disponível',
+                    style: GoogleFonts.rajdhani(
+                      color: Colors.white.withAlpha(150),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  if (isLoading)
+                    const SizedBox(
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child:
+                            SpinKitFadingCircle(color: Colors.white, size: 28),
+                      ),
+                    )
+                  else ...[
+                    Semantics(
+                      label: 'Saldo disponível $brlValue',
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          brlValue,
+                          maxLines: 1,
+                          style: GoogleFonts.rajdhani(
+                            color: Colors.white,
+                            fontSize: 38,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00E5C3).withAlpha(34),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.toll_outlined,
+                                  color: Color(0xFF5CFFE0), size: 14),
+                              const SizedBox(width: 5),
+                              Text(
+                                '$coinsText B2Y Coins',
+                                style: GoogleFonts.rajdhani(
+                                  color: const Color(0xFF5CFFE0),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '1 B2Y = ${_brl.format(kPricePerCoin)}',
+                          style: GoogleFonts.rajdhani(
+                            color: Colors.white.withAlpha(130),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (currentUserId != null)
+                    StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('pix_purchase_requests')
+                          .where('userId', isEqualTo: currentUserId)
+                          .where('status', isEqualTo: 'pendente')
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        final count = snapshot.data?.docs.length ?? 0;
+                        if (count == 0) return const SizedBox.shrink();
+                        double totalPending = 0;
+                        for (final doc in snapshot.data!.docs) {
+                          totalPending += (doc.data()
+                                  as Map<String, dynamic>)['amountBRL'] as num? ??
+                              0;
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amberAccent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.hourglass_top,
+                                  color: Colors.amberAccent[100],
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    count == 1
+                                        ? '1 compra de ${_brl.format(totalPending)} pendente de confirmação'
+                                        : '$count compras (${_brl.format(totalPending)}) pendentes de confirmação',
+                                    style: TextStyle(
+                                      color: Colors.amberAccent[100],
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.add_rounded,
+                          label: 'Depositar',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (ctx) => const BuyCoinsScreen()),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.swap_horiz_rounded,
+                          label: 'Trade',
+                          filled: true,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (ctx) => const TradeB2YScreen()),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.south_west_rounded,
+                          label: 'Sacar',
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Saque ainda não está disponível. Para converter B2Y Coins use o Trade.')),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _walletAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool filled = false,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: filled
+                      ? const Color(0xFF00E5C3)
+                      : Colors.white.withAlpha(26),
+                  border: filled
+                      ? null
+                      : Border.all(color: Colors.white.withAlpha(36)),
+                ),
+                child: Icon(icon,
+                    size: 24, color: filled ? Colors.black : Colors.white),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.rajdhani(
+                  color: Colors.white.withAlpha(220),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

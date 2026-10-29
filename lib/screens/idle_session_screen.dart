@@ -250,8 +250,8 @@ class _IdleSessionScreenState extends State<IdleSessionScreen>
       final response = await callable.call<Map<String, dynamic>>({
         'vehicleId': widget.vehicleId,
         'mode': _mode,
-        'startTime': _startTime!.toIso8601String(),
-        'endTime': endTime.toIso8601String(),
+        'startTime': _startTime!.toUtc().toIso8601String(),
+        'endTime': endTime.toUtc().toIso8601String(),
         'location': _startPosition != null
             ? {
                 'lat': _startPosition!.latitude,

@@ -52,13 +52,15 @@ class ForestAreaService {
         .child('forest_area_documents')
         .child(fileName);
     final bytes = await documentFile.readAsBytes();
-    final task = await ref.putData(bytes);
+    final task = await ref.putData(
+        bytes, SettableMetadata(contentType: 'image/jpeg'));
     final documentUrl = await task.ref.getDownloadURL();
 
-    await _db.collection('forest_areas').doc(areaId.toString()).update({
+    // forest_areas não aceita escrita direta do app: o servidor confere o dono
+    // e marca o documento como "pending_review" (revisão humana).
+    await _functions.httpsCallable('attachForestAreaDocument').call<dynamic>({
+      'areaId': areaId.toString(),
       'documentUrl': documentUrl,
-      'documentStatus': 'pending_review', // revisado manualmente no Admin
-      'documentUploadedAt': FieldValue.serverTimestamp(),
     });
   }
 
@@ -76,18 +78,13 @@ class ForestAreaService {
         .child('forest_area_update_photos')
         .child(fileName);
     final bytes = await photoFile.readAsBytes();
-    final task = await ref.putData(bytes);
+    final task = await ref.putData(
+        bytes, SettableMetadata(contentType: 'image/jpeg'));
     final photoUrl = await task.ref.getDownloadURL();
 
-    final areaRef = _db.collection('forest_areas').doc(areaId);
-    await areaRef.update({
-      'lastUpdatePhotoUrl': photoUrl,
-      'lastUpdatePhotoAt': FieldValue.serverTimestamp(),
-    });
-    await areaRef.collection('update_photos').add({
+    await _functions.httpsCallable('addForestAreaUpdatePhoto').call<dynamic>({
+      'areaId': areaId,
       'photoUrl': photoUrl,
-      'uploadedAt': FieldValue.serverTimestamp(),
-      'uploadedBy': uid,
     });
   }
 

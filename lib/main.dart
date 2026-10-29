@@ -41,10 +41,30 @@ class MyApp extends StatelessWidget {
             surface: Color(0xFF1E1E3F),
             error: Colors.redAccent,
           ),
+          snackBarTheme:
+              const SnackBarThemeData(behavior: SnackBarBehavior.floating),
           textTheme: ThemeData.dark().textTheme.apply(
                 fontFamily: 'Poppins',
               ),
         ),
+        builder: (context, child) {
+          // Limita o tamanho da fonte do sistema para o layout não estourar
+          // quando a pessoa usa letra muito grande, sem tirar a acessibilidade.
+          final mq = MediaQuery.of(context);
+          // No iPhone o teclado não tem botão de fechar: tocar fora de um
+          // campo de texto fecha o teclado em todas as telas.
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: MediaQuery(
+              data: mq.copyWith(
+                textScaler: mq.textScaler
+                    .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.25),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          );
+        },
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,

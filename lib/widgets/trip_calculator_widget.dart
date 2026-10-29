@@ -1,8 +1,7 @@
 // lib/widgets/trip_calculator_widget.dart (COMPLETO E CORRIGIDO)
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -10,7 +9,6 @@ import 'package:carbon/models/vehicle_type_enum.dart';
 import 'package:carbon/services/carbon_service.dart';
 import 'package:carbon/widgets/indicator_card.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 
 class TripCalculatorWidget extends StatefulWidget {
   const TripCalculatorWidget({super.key});
@@ -30,9 +28,6 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
   bool _vehiclesLoading = true;
   final CarbonService _carbonService = CarbonService();
   final User? _currentUser = FirebaseAuth.instance.currentUser;
-
-  // ATENÇÃO: Substitua pela sua chave de API do Google Cloud Platform
-  final String _googleApiKey = "SUA_CHAVE_API_AQUI";
 
   // Cores Consistentes
   static const Color primaryColor = Color(0xFF00BFFF);
@@ -129,17 +124,6 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
       return;
     }
 
-    if (_googleApiKey.contains("SUA_CHAVE_API")) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Configuração da API de direções incompleta.'),
-              backgroundColor: Colors.redAccent),
-        );
-      }
-      return;
-    }
-
     if (_isCalculating) return;
 
     setState(() {
@@ -169,44 +153,26 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     double? distanceKm;
 
     try {
-      final Uri directionsUrl = Uri.parse(
-          'https://maps.googleapis.com/maps/api/directions/json?origin=${Uri.encodeComponent(originText)}&destination=${Uri.encodeComponent(destinationText)}&key=$_googleApiKey');
-
-      final http.Response response =
-          await http.get(directionsUrl).timeout(const Duration(seconds: 15));
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(response.body);
-        if (data['status'] == 'OK' &&
-            data['routes'] != null &&
-            data['routes'].isNotEmpty) {
-          final int distanceMeters =
-              data['routes'][0]['legs'][0]['distance']['value'];
-          distanceKm = distanceMeters / 1000.0;
-        } else {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                  content: Text(data['error_message'] ??
-                      'Não foi possível encontrar a rota ou obter a distância.'),
-                  backgroundColor: Colors.orange),
-            );
-          }
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Erro ao conectar com o serviço de direções.'),
-                backgroundColor: Colors.redAccent),
-          );
-        }
+      final res = await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('getRouteDistance')
+          .call<dynamic>({'origin': originText, 'destination': destinationText});
+      final m = Map<String, dynamic>.from(res.data as Map);
+      if (m['ok'] == true && m['distanceKm'] is num) {
+        distanceKm = (m['distanceKm'] as num).toDouble();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(m['reason'] == 'not_found'
+                  ? 'Não achamos uma rota de carro entre "$originText" e "$destinationText". Escolha as cidades na lista que aparece ao digitar (ex.: Campinas, SP).'
+                  : 'O serviço de rotas está indisponível agora. Tente de novo em instantes.'),
+              backgroundColor: Colors.orange),
+        );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Erro de rede ou timeout ao buscar distância.'),
+              content: Text('Sem conexão com o serviço de rotas. Verifique a internet e tente de novo.'),
               backgroundColor: Colors.redAccent),
         );
       }
@@ -229,7 +195,8 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
           _results = {
             'distance': distanceKm,
             'co2SavedKg': impactResults.co2SavedKg,
-            'creditsEarned': impactResults.creditsEarned,
+            // Rota calculada (sem GPS) não gera moedas: o servidor registra 0.
+            'creditsEarned': 0.0,
             'co2EmittedKg': impactResults.co2EmittedKg,
             'compensationCostBRL': impactResults.compensationCostBRL,
             'isEmission': impactResults.isEmission,
@@ -266,30 +233,24 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
     });
     await Future.delayed(200.ms);
     try {
-      final Map<String, dynamic> tripData = {
-        'userId': _currentUser.uid,
+      final res = await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('saveManualTrip')
+          .call<dynamic>({
         'vehicleId': _results!['vehicleId'],
-        'vehicleType': (_results!['vehicleType'] as VehicleType).name,
+        'distanceKm': _results!['distance'],
         'origin': _results!['origin'],
         'destination': _results!['destination'],
-        'distanceKm': _results!['distance'],
-        'startTime': Timestamp.now(),
-        'endTime': Timestamp.now(),
-        'durationMinutes': 0,
-        'co2SavedKg': _results!['co2SavedKg'],
-        'creditsEarned': _results!['creditsEarned'],
-        'co2EmittedKg': _results!['co2EmittedKg'],
-        'compensationCostBRL': _results!['compensationCostBRL'],
-        'processedForWallet': false,
-        'createdAt': FieldValue.serverTimestamp(),
-        'calculationMethod': 'manual_route',
-      };
-      await FirebaseFirestore.instance.collection('trips').add(tripData);
+      });
+      final saved = Map<String, dynamic>.from(res.data as Map);
+      final pending = saved['approvalStatus'] == 'pending';
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Viagem calculada registrada!'),
+          SnackBar(
+              content: Text(pending
+                  ? 'Viagem registrada e enviada para aprovação do gestor. Rota calculada não gera B2Y Coins.'
+                  : 'Viagem registrada nos seus relatórios. Rota calculada não gera B2Y Coins; para ganhar moedas, use o rastreio por GPS.'),
+              duration: const Duration(seconds: 6),
               backgroundColor: Colors.green),
         );
         _originController.clear();
@@ -299,11 +260,19 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
           _selectedVehicleDataString = null;
         });
       }
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(e.message ?? 'Não foi possível salvar o registro.'),
+              backgroundColor: Colors.redAccent),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Erro ao salvar registro.'),
+              content: Text('Erro ao salvar registro. Verifique a conexão.'),
               backgroundColor: Colors.redAccent),
         );
       }
@@ -474,7 +443,7 @@ class _TripCalculatorWidgetState extends State<TripCalculatorWidget> {
                               ),
                               IndicatorCard(
                                 isLoading: _isCalculating,
-                                title: 'CRÉDITOS GERADOS',
+                                title: 'MOEDAS (só no GPS)',
                                 valueWidget: Text(
                                   '${_results!['creditsEarned']?.toStringAsFixed(4) ?? 'N/A'}',
                                   style: _getValueTextStyle(),

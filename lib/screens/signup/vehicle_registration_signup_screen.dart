@@ -1,5 +1,4 @@
 // lib/screens/signup/vehicle_registration_signup_screen.dart
-import 'package:carbon/screens/dashboard_screen.dart';
 import 'package:carbon/services/fipe_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -189,16 +188,30 @@ class _VehicleRegistrationScreenForSignupState
     final dbCategory = _mapCategoryForQuery(category);
 
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('vehicle_models')
-          .where('type', isEqualTo: dbCategory)
-          .get();
+      final db = FirebaseFirestore.instance;
+      var makes = <String>[];
 
-      final makes = snapshot.docs
-          .map((doc) => doc.data()['make'] as String)
-          .toSet()
-          .toList();
-      makes.sort();
+      // lista pronta de marcas da categoria (1 leitura)
+      try {
+        final meta =
+            await db.collection('vehicle_catalog_makes').doc('${dbCategory}__all').get();
+        final list = meta.data()?['makes'];
+        if (list is List) makes = list.map((e) => e.toString()).toList();
+      } catch (_) {}
+
+      // plano B: consulta pela categoria do modelo
+      if (makes.isEmpty) {
+        final snapshot = await db
+            .collection('vehicle_models')
+            .where('category', isEqualTo: dbCategory)
+            .get();
+        makes = snapshot.docs
+            .map((doc) => (doc.data()['make'] ?? '').toString())
+            .where((m) => m.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+      makes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
       if (mounted) {
         setState(() {
@@ -228,19 +241,38 @@ class _VehicleRegistrationScreenForSignupState
     try {
       final snapshot = await FirebaseFirestore.instance
           .collection('vehicle_models')
-          .where('type', isEqualTo: dbCategory)
+          .where('category', isEqualTo: dbCategory)
           .where('make', isEqualTo: make)
-          .orderBy('year', descending: false)
           .get();
 
+      const fuelNames = {
+        'gasoline': 'Gasolina',
+        'alcohol': 'Etanol',
+        'flex': 'Flex',
+        'diesel': 'Diesel',
+        'electric': 'Elétrico',
+        'hybrid': 'Híbrido',
+        'gnv': 'GNV',
+        'kerosene': 'Querosene',
+      };
       final models = snapshot.docs.map((doc) {
         final data = doc.data();
+        final fuel = fuelNames[data['fuel']] ?? '';
         return {
           'id': doc.id,
-          'name': '${data['model']} (${data['year']})',
+          'name':
+              '${data['model']} (${data['year']})${fuel.isEmpty ? '' : ' · $fuel'}',
+          'model': (data['model'] ?? '').toString(),
           'year': data['year'],
         };
-      }).toList();
+      }).toList()
+        ..sort((a, b) {
+          final byModel = (a['model'] as String)
+              .toLowerCase()
+              .compareTo((b['model'] as String).toLowerCase());
+          if (byModel != 0) return byModel;
+          return ((b['year'] as num?) ?? 0).compareTo((a['year'] as num?) ?? 0);
+        });
 
       if (mounted) {
         setState(() {
@@ -305,7 +337,6 @@ class _VehicleRegistrationScreenForSignupState
     }
 
     setState(() => _isLoading = true);
-    final user = widget.user;
 
     try {
       String modelId;
@@ -330,33 +361,39 @@ class _VehicleRegistrationScreenForSignupState
         year = _selectedModelData!['year'] as int;
       }
 
-      final vehicleData = {
-        'userId': user.uid,
+      // O servidor confere placa repetida, copia marca/modelo/tipo do catálogo e
+      // vincula o veículo à empresa quando o usuário é motorista de uma.
+      final nickname = _nicknameController.text.trim();
+      await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('registerVehicle')
+          .call<dynamic>({
         'modelId': modelId,
         'licensePlate': _plateController.text.trim().toUpperCase(),
-        'nickname': _nicknameController.text.trim().isNotEmpty
-            ? _nicknameController.text.trim()
-            : null,
         'year': year,
-        'createdAt': FieldValue.serverTimestamp()
-      };
-
-      await FirebaseFirestore.instance.collection('vehicles').add(vehicleData);
+        'category': _mapCategoryForQuery(_selectedCategory!),
+        if (nickname.isNotEmpty) 'nickname': nickname,
+        if (_usesFipe)
+          'fuel': _mapFipeFuelToFuelKey(_fipeDetail?.combustivel),
+      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Veículo registrado com sucesso! Bem-vindo(a)!'),
             backgroundColor: Colors.green));
 
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (ctx) => const DashboardScreen()),
-          (route) => false,
-        );
+        // Volta ao AuthGate, que abre a casca de segmentos.
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (error) {
       if (mounted) {
+        String message = error.toString();
+        if (error is FirebaseFunctionsException) {
+          message = error.code == 'already-exists'
+              ? 'Essa placa já está cadastrada no sistema.'
+              : (error.message ?? message);
+        }
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Erro ao salvar veículo: ${error.toString()}'),
+            content: Text('Erro ao salvar veículo: $message'),
             backgroundColor: errorColor));
       }
     } finally {

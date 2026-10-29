@@ -11,6 +11,9 @@ import 'package:carbon/screens/admin_trade_pricing_screen.dart';
 import 'package:carbon/screens/admin_p2p_purchases_screen.dart';
 import 'package:carbon/screens/admin_operations_screen.dart';
 import 'package:carbon/screens/admin_verification_logs_screen.dart';
+import 'package:carbon/screens/admin_recycling_screen.dart';
+import 'package:carbon/screens/admin_incentive_requests_screen.dart';
+import 'package:carbon/screens/offsets/admin_certified_offsets_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -106,6 +109,30 @@ class AdminHubScreen extends StatelessWidget {
             subtitle: 'Auditoria de toda tentativa de foto de placa/hodômetro',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const AdminVerificationLogsScreen())),
+          ),
+          _hubTile(
+            context,
+            icon: Icons.verified_outlined,
+            title: 'Compensação certificada',
+            subtitle: 'Cotar, confirmar pagamento e registrar aposentadoria',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const AdminCertifiedOffsetsScreen())),
+          ),
+          _hubTile(
+            context,
+            icon: Icons.recycling,
+            title: 'Reciclagem',
+            subtitle: 'Conferir comprovantes de destinação e aprovar ou recusar',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const AdminRecyclingScreen())),
+          ),
+          _hubTile(
+            context,
+            icon: Icons.support_agent_outlined,
+            title: 'Pedidos de incentivos',
+            subtitle: 'Empresas que pediram diagnóstico de Lei do Bem, LIR, PSA, fomento',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const AdminIncentiveRequestsScreen())),
           ),
           const SizedBox(height: 20),
           Text('FERRAMENTAS',

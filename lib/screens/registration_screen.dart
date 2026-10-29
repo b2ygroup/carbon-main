@@ -1,17 +1,16 @@
 // lib/screens/registration_screen.dart
 
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:carbon/services/fipe_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
@@ -35,21 +34,21 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   FipeBrand? _selectedFipeBrand;
   List<FipeVehicleOption> _fipeVehicles = [];
   FipeVehicleOption? _selectedFipeVehicle;
-  FipeVehicleDetail? _fipeDetail;
   String? _mappedFuelKey;
   bool _isFetchingFipeBrands = false;
   bool _isFetchingFipeVehicles = false;
   bool _isFetchingFipeDetail = false;
   bool _fipeManualOverride = false;
 
-  // --- Verificação de placa por foto — é o PRIMEIRO passo agora. Quando
-  // a API confirma o veículo, preenche tudo sozinho; quando não confirma,
-  // cai no fluxo manual/FIPE que já existia, com a placa já preenchida.
-  final ImagePicker _picker = ImagePicker();
+  // --- Placa digitada: a consulta traz os dados do veículo sozinha. A foto da
+  // placa só é pedida na hora da viagem. Sem resultado, cai no fluxo manual/FIPE.
+  Timer? _plateDebounce;
   bool _isVerifyingPlate = false;
-  double? _plateConfidence;
   Map<Object?, Object?>? _plateVehicleInfo;
   bool _usingPlateAutoFill = false;
+  String _lastLookedUpPlate = '';
+  String? _plateNotice;
+  bool _plateNoticeIsWarning = false;
   String? _resolvedMake;
   String? _resolvedModel;
 
@@ -58,6 +57,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   String? _selectedMake;
   String? _selectedModelId;
   Map<String, dynamic>? _selectedModelData;
+  // Modelo digitado pelo usuário quando não está no catálogo (criado no envio).
+  String? _customMake;
+  String? _customModel;
   List<String> _makes = [];
   List<Map<String, dynamic>> _models = [];
   bool _isFetchingMakes = false;
@@ -83,6 +85,20 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     'kerosene': 'Querosene (Aviação)',
   };
 
+  // Combustíveis que fazem sentido para cada categoria.
+  Map<String, String> get _fuelOptions {
+    const byCategory = <String, List<String>>{
+      'Carro': ['gasoline', 'alcohol', 'flex', 'diesel', 'electric', 'hybrid', 'gnv'],
+      'Moto': ['gasoline', 'alcohol', 'flex', 'electric'],
+      'Caminhao': ['diesel', 'gnv', 'electric'],
+      'Onibus': ['diesel', 'electric'],
+      'Barco': ['gasoline', 'diesel'],
+      'Aviao': ['kerosene', 'gasoline'],
+    };
+    final keys = byCategory[_selectedCategory] ?? _fuelTypes.keys.toList();
+    return {for (final k in keys) k: _fuelTypes[k] ?? k};
+  }
+
   static const Color primaryColor = Color(0xFF00BFFF);
   static const Color secondaryColor = Color(0xFF00FFFF);
   static const Color textColor = Colors.white;
@@ -100,6 +116,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   void dispose() {
+    _plateDebounce?.cancel();
     _plateController.dispose();
     _yearController.dispose();
     super.dispose();
@@ -112,6 +129,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final vt = (vehicleType ?? '').toUpperCase();
     if (vt.contains('AUTOM') ||
         vt.contains('CAMIONETA') ||
+        vt.contains('CAMINHONETE') ||
+        vt.contains('UTILIT') ||
         vt.contains('MISTO')) {
       return 'Carro';
     }
@@ -120,7 +139,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         vt.contains('CICLOMOTOR')) {
       return 'Moto';
     }
-    if (vt.contains('CAMINH')) return 'Caminhao';
+    if (vt.contains('CAMINH') || vt.contains('TRATOR')) return 'Caminhao';
     if (vt.contains('ONIBUS') ||
         vt.contains('ÔNIBUS') ||
         vt.contains('MICRO')) {
@@ -135,144 +154,112 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     if (c.contains('híbrid') || c.contains('hibrid')) return 'hybrid';
     if (c.contains('diesel')) return 'diesel';
     if (c.contains('gnv') || c.contains('gás natural')) return 'gnv';
-    if (c.contains('álcool') || c.contains('alcool') || c.contains('etanol')) {
-      return 'alcohol';
-    }
+    final temAlcool =
+        c.contains('álcool') || c.contains('alcool') || c.contains('etanol');
+    // "ALCOOL/GASOLINA" é flex, não etanol puro.
+    if (temAlcool && c.contains('gasolina')) return 'flex';
+    if (temAlcool) return 'alcohol';
     if (c.contains('gasolina')) return 'gasoline';
     return 'flex';
   }
 
-  Future<bool> _showPlateRetryDialog(
-      {required String title, required String message}) async {
-    if (!mounted) return false;
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        title: Text(title, style: const TextStyle(color: textColor)),
-        content: Text(message, style: TextStyle(color: labelColor)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancelar', style: TextStyle(color: labelColor)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: secondaryColor, foregroundColor: Colors.black),
-            child: const Text('Tentar Novamente'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+  static final RegExp _plateRe = RegExp(r'^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$');
+
+  String get _typedPlate =>
+      _plateController.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  /// Chamado a cada letra digitada. Quando a placa fica completa e válida,
+  /// consulta o veículo sozinho (sem foto, sem botão). Se o usuário mexer na
+  /// placa depois de um preenchimento automático, descarta o que veio dele.
+  void _onPlateChanged(String _) {
+    final plate = _typedPlate;
+    _plateDebounce?.cancel();
+    if (plate != _lastLookedUpPlate) {
+      _lastLookedUpPlate = '';
+      if (_usingPlateAutoFill) {
+        _discardAutoFillAndGoManual();
+      }
+      if (_plateNotice != null) {
+        setState(() => _plateNotice = null);
+      }
+    }
+    if (_plateRe.hasMatch(plate) && plate != _lastLookedUpPlate) {
+      _plateDebounce =
+          Timer(const Duration(milliseconds: 450), () => _lookupPlate(plate));
+    }
   }
 
-  /// Fotografa a placa como PRIMEIRO passo do cadastro. Quando a API
-  /// confirma marca/modelo/ano/combustível com confiança suficiente,
-  /// preenche tudo sozinho — o usuário só confere e salva. Quando não
-  /// confirma, cai no fluxo manual de FIPE de sempre, já com a placa lida.
-  Future<void> _captureAndAutoFillFromPlate() async {
+  /// Consulta os dados do veículo pela placa digitada. A foto da placa só é
+  /// pedida na hora da viagem. Se a consulta falhar ou não achar, o cadastro
+  /// segue pelo caminho manual (FIPE/catálogo), com a placa já preenchida.
+  Future<void> _lookupPlate(String plate) async {
     if (!mounted) return;
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _isVerifyingPlate = true;
+      _plateNotice = null;
+      _plateNoticeIsWarning = false;
+    });
+    try {
+      final response =
+          await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+              .httpsCallable('lookupPlate')
+              .call<Map<Object?, Object?>>({'plate': plate});
+      if (!mounted || _typedPlate != plate) return; // digitou outra placa
+      final data = response.data;
+      final vehicle = data['vehicle'] as Map<Object?, Object?>?;
+      final already = data['alreadyRegistered'] == true;
+      _lastLookedUpPlate = plate;
 
-    final cameraStatus = await Permission.camera.request();
-    if (!cameraStatus.isGranted) {
-      scaffoldMessenger.showSnackBar(const SnackBar(
-          content:
-              Text('Permissão de câmera é necessária para fotografar a placa.'),
-          backgroundColor: Colors.orangeAccent));
-      return;
-    }
-
-    while (true) {
-      if (!mounted) return;
-      final XFile? photo = await _picker.pickImage(
-          source: ImageSource.camera,
-          imageQuality: 85,
-          maxWidth: 1600,
-          maxHeight: 1600);
-      if (photo == null) return;
-
-      setState(() => _isVerifyingPlate = true);
-      try {
-        final bytes = await photo.readAsBytes();
-        final base64Image = base64Encode(bytes);
-        final callable =
-            FirebaseFunctions.instanceFor(region: 'southamerica-east1')
-                .httpsCallable('verifyPlateExternal');
-        final response = await callable
-            .call<Map<Object?, Object?>>({'imageBase64': base64Image});
-        final plates = (response.data['plates'] as List?) ?? [];
-
-        if (plates.isEmpty) {
-          setState(() => _isVerifyingPlate = false);
-          final retry = await _showPlateRetryDialog(
-              title: 'Placa não detectada',
-              message:
-                  'Não conseguimos ler a placa nessa foto. Tente de novo, com boa iluminação e a placa inteira visível.');
-          if (!retry) return;
-          continue;
-        }
-
-        final best = plates.first as Map<Object?, Object?>;
-        final plate = (best['plate'] as String?)?.toUpperCase().trim() ?? '';
-        final vehicleInfo = best['vehicleInfo'] as Map<Object?, Object?>?;
-
-        if (plate.isEmpty) {
-          setState(() => _isVerifyingPlate = false);
-          final retry = await _showPlateRetryDialog(
-              title: 'Placa não detectada',
-              message:
-                  'Não conseguimos ler a placa nessa foto. Tente de novo.');
-          if (!retry) return;
-          continue;
-        }
-
+      if (data['found'] == true && vehicle != null) {
+        final brand = vehicle['brand'] as String?;
+        final model = vehicle['model'] as String?;
+        final year = ((vehicle['modelYear'] ?? vehicle['year']) as num?)?.toInt();
+        final fuel = vehicle['fuel'] as String?;
         setState(() {
-          _plateController.text = plate;
-          _plateConfidence = (best['confidence'] as num?)?.toDouble();
-          _plateVehicleInfo = vehicleInfo;
           _isVerifyingPlate = false;
+          _plateVehicleInfo = vehicle;
+          _usingPlateAutoFill = brand != null && model != null;
+          _resolvedMake = brand;
+          _resolvedModel = model;
+          _selectedCategory =
+              _mapVehicleTypeToCategory(vehicle['vehicleType'] as String?);
+          _mappedFuelKey =
+              fuel != null ? _mapFipeCombustivelToFuelKey(fuel) : null;
+          if (year != null) _yearController.text = year.toString();
+          _plateNotice = already
+              ? 'Essa placa já está cadastrada no sistema. Se for da sua frota, peça ao gestor para liberar o veículo.'
+              : null;
+          _plateNoticeIsWarning = already;
         });
-
-        if (vehicleInfo != null) {
-          final brand = vehicleInfo['brand'] as String?;
-          final model = vehicleInfo['model'] as String?;
-          final year = vehicleInfo['year'] as int?;
-          final fuel = vehicleInfo['fuel'] as String?;
-          final category = _mapVehicleTypeToCategory(
-              vehicleInfo['vehicle_type'] as String? ?? '');
-
-          setState(() {
-            _usingPlateAutoFill = true;
-            _resolvedMake = brand;
-            _resolvedModel = model;
-            _selectedCategory = category;
-            _mappedFuelKey =
-                fuel != null ? _mapFipeCombustivelToFuelKey(fuel) : null;
-            if (year != null) _yearController.text = year.toString();
-          });
-        } else {
-          setState(() => _usingPlateAutoFill = false);
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(const SnackBar(
-                content: Text(
-                    'Placa lida, mas não conseguimos confirmar o veículo automaticamente. Selecione manualmente abaixo.'),
-                backgroundColor: Colors.orangeAccent));
-          }
-        }
-        return;
-      } catch (e) {
-        setState(() => _isVerifyingPlate = false);
-        if (mounted) {
-          scaffoldMessenger.showSnackBar(SnackBar(
-              content: Text('Erro ao verificar placa: $e'),
-              backgroundColor: errorColor));
-        }
-        return;
+      } else {
+        setState(() {
+          _isVerifyingPlate = false;
+          _usingPlateAutoFill = false;
+          _plateNotice = already
+              ? 'Essa placa já está cadastrada no sistema.'
+              : 'Não encontramos essa placa na base. Preencha os dados do veículo abaixo.';
+          _plateNoticeIsWarning = true;
+        });
       }
+    } on FirebaseFunctionsException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingPlate = false;
+        _usingPlateAutoFill = false;
+        _plateNotice = e.code == 'invalid-argument'
+            ? (e.message ?? 'Placa inválida.')
+            : 'Consulta automática indisponível agora. Preencha os dados do veículo abaixo.';
+        _plateNoticeIsWarning = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingPlate = false;
+        _usingPlateAutoFill = false;
+        _plateNotice =
+            'Sem conexão para consultar a placa. Preencha os dados do veículo abaixo.';
+        _plateNoticeIsWarning = true;
+      });
     }
   }
 
@@ -287,16 +274,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _selectedFipeBrand = null;
       _fipeVehicles = [];
       _selectedFipeVehicle = null;
-      _fipeDetail = null;
       _selectedFuel = null;
+      _customMake = null;
+      _customModel = null;
       _selectedMake = null;
       _selectedModelId = null;
       _selectedModelData = null;
       _makes = [];
       _models = [];
       _yearController.clear();
-      // Mantém a placa e o vehicle_info — a foto continua válida, só o
-      // aproveitamento automático dos dados é que foi descartado.
+      _plateVehicleInfo = null;
+      // Mantém a placa digitada — só o aproveitamento automático é descartado.
     });
   }
 
@@ -314,9 +302,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _selectedFipeBrand = null;
       _fipeVehicles = [];
       _selectedFipeVehicle = null;
-      _fipeDetail = null;
       if (!_usingPlateAutoFill) _mappedFuelKey = null;
       _selectedFuel = null;
+      _customMake = null;
+      _customModel = null;
       _selectedMake = null;
       _selectedModelId = null;
       _selectedModelData = null;
@@ -380,7 +369,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         _selectedFipeBrand = brand;
         _fipeVehicles = [];
         _selectedFipeVehicle = null;
-        _fipeDetail = null;
         _mappedFuelKey = null;
         _yearController.clear();
       });
@@ -433,7 +421,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final vehicle = _fipeVehicles.firstWhere((v) => v.nome == vehicleName);
     setState(() {
       _selectedFipeVehicle = vehicle;
-      _fipeDetail = null;
       _mappedFuelKey = null;
       _yearController.clear();
     });
@@ -459,7 +446,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ? _mapFipeCombustivelToFuelKey(detail.combustivel!)
           : null;
       setState(() {
-        _fipeDetail = detail;
         _mappedFuelKey = fuelKey;
         if (detail.anoModelo != null) {
           _yearController.text = detail.anoModelo.toString();
@@ -480,17 +466,21 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     if (_selectedCategory == null) return;
     final result = await _showSelectionDialog(
       title: 'Selecione o Combustível',
-      items: _fuelTypes.values.toList(),
+      items: _fuelOptions.values.toList(),
       currentSelection:
           _selectedFuel != null ? _fuelTypes[_selectedFuel] : null,
     );
     if (result == null) return;
 
-    final fuelKey = _fuelTypes.entries.firstWhere((e) => e.value == result).key;
+    final fuelKey = _fuelOptions.entries.firstWhere((e) => e.value == result).key;
     if (fuelKey != _selectedFuel) {
       setState(() {
         _selectedFuel = fuelKey;
         _selectedMake = null;
+        _selectedModelId = null;
+        _selectedModelData = null;
+        _customMake = null;
+        _customModel = null;
         _makes = [];
         _models = [];
       });
@@ -500,21 +490,53 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   Future<void> _fetchMakesForCategoryAndFuel() async {
     if (_selectedCategory == null || _selectedFuel == null) return;
+    final category = _selectedCategory!;
+    final fuel = _selectedFuel!;
     setState(() {
       _isFetchingMakes = true;
       _makes = [];
     });
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('vehicle_models')
-          .where('category', isEqualTo: _selectedCategory)
-          .where('fuel', isEqualTo: _selectedFuel)
-          .get();
-      final makes = snapshot.docs
-          .map((doc) => doc.data()['make'] as String)
-          .toSet()
-          .toList();
-      makes.sort();
+      final db = FirebaseFirestore.instance;
+      var makes = <String>[];
+
+      // 1) lista pronta (1 leitura) gerada pelo script de catálogo
+      try {
+        final meta =
+            await db.collection('vehicle_catalog_makes').doc('${category}__$fuel').get();
+        final list = meta.data()?['makes'];
+        if (list is List) makes = list.map((e) => e.toString()).toList();
+      } catch (_) {}
+
+      // 2) consulta direta pelos combustíveis aceitos pelo modelo
+      if (makes.isEmpty) {
+        final snap = await db
+            .collection('vehicle_models')
+            .where('category', isEqualTo: category)
+            .where('fuels', arrayContains: fuel)
+            .get();
+        makes = snap.docs
+            .map((d) => (d.data()['make'] ?? '').toString())
+            .where((m) => m.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+
+      // 3) catálogo antigo (só campo "fuel")
+      if (makes.isEmpty) {
+        final snap = await db
+            .collection('vehicle_models')
+            .where('category', isEqualTo: category)
+            .where('fuel', isEqualTo: fuel)
+            .get();
+        makes = snap.docs
+            .map((d) => (d.data()['make'] ?? '').toString())
+            .where((m) => m.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+
+      makes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
       if (mounted) setState(() => _makes = makes);
     } catch (e) {
       if (mounted) {
@@ -542,6 +564,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         _selectedMake = result;
         _selectedModelId = null;
         _selectedModelData = null;
+        _customMake = null;
+        _customModel = null;
         _models = [];
       });
       await _fetchModelsForMake(result);
@@ -554,18 +578,36 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _models = [];
     });
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('vehicle_models')
-          .where('category', isEqualTo: _selectedCategory)
-          .where('fuel', isEqualTo: _selectedFuel)
-          .where('make', isEqualTo: make)
-          .orderBy('model')
-          .get();
-      final models = snapshot.docs.map((doc) {
+      final db = FirebaseFirestore.instance;
+      var docs = (await db
+              .collection('vehicle_models')
+              .where('category', isEqualTo: _selectedCategory)
+              .where('fuels', arrayContains: _selectedFuel)
+              .where('make', isEqualTo: make)
+              .get())
+          .docs;
+      if (docs.isEmpty) {
+        docs = (await db
+                .collection('vehicle_models')
+                .where('category', isEqualTo: _selectedCategory)
+                .where('fuel', isEqualTo: _selectedFuel)
+                .where('make', isEqualTo: make)
+                .get())
+            .docs;
+      }
+      final models = docs.map((doc) {
         final data = doc.data();
         data['id'] = doc.id;
         return data;
-      }).toList();
+      }).toList()
+        ..sort((a, b) {
+          final byModel = (a['model'] ?? '')
+              .toString()
+              .toLowerCase()
+              .compareTo((b['model'] ?? '').toString().toLowerCase());
+          if (byModel != 0) return byModel;
+          return ((b['year'] as num?) ?? 0).compareTo((a['year'] as num?) ?? 0);
+        });
       if (mounted) setState(() => _models = models);
     } catch (e) {
       if (mounted) {
@@ -595,6 +637,74 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     setState(() {
       _selectedModelId = model['id'];
       _selectedModelData = model;
+      _customMake = null;
+      _customModel = null;
+      final y = model['year'];
+      if (y is num && _yearController.text.trim().isEmpty) {
+        _yearController.text = y.toInt().toString();
+      }
+    });
+  }
+
+  // Quando a marca/modelo não está no catálogo: o usuário digita e o servidor
+  // cria o modelo com o combustível escolhido (nunca bloqueia o cadastro).
+  Future<void> _typeCustomModel() async {
+    final makeController = TextEditingController(text: _selectedMake ?? '');
+    final modelController = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: const Text('Informar marca e modelo',
+            style: TextStyle(color: textColor)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: makeController,
+              style: const TextStyle(color: textColor),
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                  labelText: 'Marca', labelStyle: TextStyle(color: labelColor)),
+            ),
+            TextField(
+              controller: modelController,
+              style: const TextStyle(color: textColor),
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                  labelText: 'Modelo (ex.: Uno Mille 1.0)',
+                  labelStyle: TextStyle(color: labelColor)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text('Cancelar', style: TextStyle(color: labelColor))),
+          ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Usar')),
+        ],
+      ),
+    );
+    final mk = makeController.text.trim();
+    final md = modelController.text.trim();
+    makeController.dispose();
+    modelController.dispose();
+    if (ok != true) return;
+    if (mk.length < 2 || md.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Informe a marca e o modelo.'),
+            backgroundColor: Colors.orangeAccent));
+      }
+      return;
+    }
+    setState(() {
+      _customMake = mk;
+      _customModel = md;
+      _selectedModelId = null;
+      _selectedModelData = null;
     });
   }
 
@@ -611,6 +721,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     if (_selectedCategory == null) return false;
     if (_usesFipe) {
       return _selectedFipeVehicle != null && _mappedFuelKey != null;
+    }
+    if (_customMake != null && _customModel != null && _selectedFuel != null) {
+      return true;
     }
     return _selectedModelId != null && _selectedModelData != null;
   }
@@ -667,6 +780,22 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         modelId = response.data['modelId'] as String;
         makeForMessage = _selectedFipeBrand!.nome;
         modelForMessage = _selectedFipeVehicle!.nome;
+      } else if (_selectedModelId == null &&
+          _customMake != null &&
+          _customModel != null) {
+        final callable =
+            FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+                .httpsCallable('ensureFipeVehicleModel');
+        final response = await callable.call<Map<String, dynamic>>({
+          'make': _customMake,
+          'model': _customModel,
+          'year': enteredYear,
+          'category': _selectedCategory,
+          'fuelKey': _selectedFuel,
+        });
+        modelId = response.data['modelId'] as String;
+        makeForMessage = _customMake!;
+        modelForMessage = _customModel!;
       } else {
         modelId = _selectedModelId!;
         makeForMessage = _selectedModelData?['make'] ?? '';
@@ -678,9 +807,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               .httpsCallable('registerVehicle');
       await registerCallable.call<Map<String, dynamic>>({
         'modelId': modelId,
-        'licensePlate': _plateController.text.trim().toUpperCase(),
+        'licensePlate': _typedPlate,
         'year': enteredYear,
         'category': _selectedCategory,
+        // combustível que o veículo realmente usa (define o fator de emissão)
+        if ((_usingPlateAutoFill || _usesFipe ? _mappedFuelKey : _selectedFuel) != null)
+          'fuel': (_usingPlateAutoFill || _usesFipe ? _mappedFuelKey : _selectedFuel),
       });
 
       if (mounted) {
@@ -880,37 +1012,79 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text('Fotografe a placa pra começar',
+                  Text('Digite a placa para começar',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.rajdhani(
                           color: Colors.white, fontSize: 20)),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 6),
+                  Text(
+                      'Buscamos os dados do veículo automaticamente. A foto da placa só é pedida na hora da viagem.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: labelColor, fontSize: 12.5)),
+                  const SizedBox(height: 24),
                   TextFormField(
                     controller: _plateController,
                     enabled: !_isLoading,
-                    readOnly: true,
-                    onTap: _isLoading || _isVerifyingPlate
-                        ? null
-                        : _captureAndAutoFillFromPlate,
-                    style: const TextStyle(color: textColor),
+                    textCapitalization: TextCapitalization.characters,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    maxLength: 8,
+                    onChanged: _onPlateChanged,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-]')),
+                      TextInputFormatter.withFunction((o, n) =>
+                          n.copyWith(text: n.text.toUpperCase())),
+                    ],
+                    style: const TextStyle(
+                        color: textColor, fontSize: 18, letterSpacing: 2),
                     decoration: _inputDecoration(
-                            labelText: 'Placa* (toque para fotografar)',
-                            prefixIcon: Icons.camera_alt_outlined)
+                            labelText: 'Placa* (ex.: ABC1D23)',
+                            prefixIcon: Icons.pin_outlined)
                         .copyWith(
+                      counterText: '',
                       suffixIcon: _isVerifyingPlate
                           ? const Padding(
                               padding: EdgeInsets.all(12),
                               child: SpinKitFadingCircle(
                                   color: secondaryColor, size: 18))
-                          : null,
+                          : (_usingPlateAutoFill
+                              ? const Icon(Icons.check_circle,
+                                  color: Colors.greenAccent)
+                              : null),
                     ),
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) {
-                        return 'Fotografe a placa do veículo';
+                      if (!_plateRe.hasMatch(
+                          (v ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), ''))) {
+                        return 'Informe uma placa válida (ABC1D23 ou ABC1234)';
                       }
                       return null;
                     },
                   ).animate().fadeIn(),
+                  if (_plateNotice != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                            _plateNoticeIsWarning
+                                ? Icons.info_outline
+                                : Icons.check_circle_outline,
+                            size: 16,
+                            color: _plateNoticeIsWarning
+                                ? Colors.orangeAccent
+                                : Colors.greenAccent),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(_plateNotice!,
+                              style: TextStyle(
+                                  color: _plateNoticeIsWarning
+                                      ? Colors.orangeAccent
+                                      : Colors.greenAccent,
+                                  fontSize: 12.5)),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 15),
                   if (_usingPlateAutoFill) ...[
                     Container(
@@ -1123,7 +1297,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         icon: Icons.directions_car_filled_outlined,
                         value: _selectedModelData != null
                             ? "${_selectedModelData?['model']} (${_selectedModelData?['year']})"
-                            : null,
+                            : (_customModel != null
+                                ? '$_customMake $_customModel (informado)'
+                                : null),
                         onPressed: _isLoading || _selectedMake == null
                             ? null
                             : _selectModel,
@@ -1132,6 +1308,23 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             : 'Selecione o modelo',
                         isLoadingIndicator: _isFetchingModels,
                       ).animate().fadeIn(delay: 250.ms),
+                      if (_selectedFuel != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: TextButton.icon(
+                              onPressed: _isLoading ? null : _typeCustomModel,
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              label: Text(
+                                  _makes.isEmpty && !_isFetchingMakes
+                                      ? 'Sem modelos para esse combustível — informar marca e modelo'
+                                      : 'Não achei minha marca/modelo — informar'),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: secondaryColor),
+                            ),
+                          ),
+                        ),
                     ],
                     if (_selectedCategory == 'Carro' ||
                         _selectedCategory == 'Moto' ||
@@ -1149,9 +1342,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                       _selectedFipeBrand = null;
                                       _fipeVehicles = [];
                                       _selectedFipeVehicle = null;
-                                      _fipeDetail = null;
                                       _mappedFuelKey = null;
                                       _selectedFuel = null;
+      _customMake = null;
+      _customModel = null;
                                       _selectedMake = null;
                                       _selectedModelId = null;
                                       _selectedModelData = null;

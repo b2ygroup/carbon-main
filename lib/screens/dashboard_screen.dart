@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:animated_digit/animated_digit.dart'; // <<< NOVO IMPORT CORRIGIDO
 import 'package:carbon/models/vehicle_type_enum.dart';
 import 'package:carbon/providers/trip_provider.dart';
@@ -14,7 +15,12 @@ import 'package:carbon/providers/wallet_provider.dart';
 import 'package:carbon/screens/admin_hub_screen.dart';
 import 'package:carbon/screens/badges_screen.dart';
 import 'package:carbon/screens/buy_coins_screen.dart';
+import 'package:carbon/screens/company/company_esg_dashboard_screen.dart';
 import 'package:carbon/screens/construction/construction_home_screen.dart';
+import 'package:carbon/screens/fleet/fleet_cockpit_screen.dart';
+import 'package:carbon/screens/fleet/fleet_offset_sheet.dart';
+import 'package:carbon/screens/fleet/fleet_offsets_history_sheet.dart';
+import 'package:carbon/screens/fleet/fleet_trips_screen.dart';
 import 'package:carbon/screens/fleet_management_screen.dart';
 import 'package:carbon/screens/forest_areas_list_screen.dart';
 import 'package:carbon/screens/idle_session_screen.dart';
@@ -22,11 +28,16 @@ import 'package:carbon/screens/marketplace_screen.dart';
 import 'package:carbon/screens/premium_screen.dart';
 import 'package:carbon/screens/registration_screen.dart';
 import 'package:carbon/screens/reports_screen.dart';
+import 'package:carbon/screens/privacy_data_sheet.dart';
 import 'package:carbon/screens/trade_b2y_screen.dart';
 import 'package:carbon/screens/transaction_history_screen.dart';
 import 'package:carbon/screens/trip_history_screen.dart';
 import 'package:carbon/screens/trip_summary_screen.dart';
 import 'package:carbon/services/carbon_service.dart';
+import 'package:carbon/services/company_totals_service.dart';
+import 'package:carbon/services/pending_trip_queue.dart';
+import 'package:carbon/services/session_service.dart';
+import 'package:carbon/services/vehicle_access_service.dart';
 import 'package:carbon/services/wallet_service.dart';
 import 'package:carbon/widgets/ad_banner_placeholder.dart';
 import 'package:carbon/widgets/indicator_card.dart';
@@ -55,10 +66,19 @@ import 'package:package_info_plus/package_info_plus.dart';
 // placa/hodômetro passam a ser de verdade em toda viagem e sessão de
 // Espera/Bombeamento.
 const bool kBypassCloudTripVerification = false;
+
+// Placas do PILOTO: iniciam e encerram viagem sem foto de placa/hodômetro.
+// Precisa ser a mesma lista de PILOT_PLATES em functions/fleet_core.js.
+// Para encerrar o piloto, esvazie as duas listas.
+const Set<String> kPilotPlatesWithoutValidation = {'JHA5665', 'EVC0B27'};
 // ==========================================
 
 class DigitalWalletCard extends StatelessWidget {
   const DigitalWalletCard({super.key});
+
+  static final NumberFormat _brl =
+      NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+  static final NumberFormat _coins = NumberFormat('#,##0.00', 'pt_BR');
 
   @override
   Widget build(BuildContext context) {
@@ -69,214 +89,320 @@ class DigitalWalletCard extends StatelessWidget {
     final userName = userProvider.userName ?? 'Usuário';
     final balance = walletProvider.balance;
     final isLoading = walletProvider.isLoading;
+    final balanceText = _coins.format(balance);
+    final initial = userName.trim().isEmpty
+        ? 'U'
+        : userName.trim().substring(0, 1).toUpperCase();
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 15.0),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(22),
         gradient: const LinearGradient(
-          colors: [Color(0xFF2D2F41), Color(0xFF1E1C27)],
+          colors: [Color(0xFF0E4D4A), Color(0xFF13293D), Color(0xFF1A1A2E)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(color: Colors.white.withAlpha(24)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(102),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
+            color: const Color(0xFF00E5C3).withAlpha(36),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'B2Y WALLET',
-                style: GoogleFonts.orbitron(
-                  color: Colors.white.withAlpha(178),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -40,
+              top: -50,
+              child: Container(
+                width: 160,
+                height: 160,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF00E5C3).withAlpha(22),
                 ),
               ),
-              Icon(
-                Icons.memory,
-                color: Colors.cyanAccent.withAlpha(204),
-                size: 30,
-              ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'SALDO DISPONÍVEL',
-                style: GoogleFonts.rajdhani(
-                  color: Colors.white.withAlpha(128),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+            ),
+            Positioned(
+              left: -30,
+              bottom: -60,
+              child: Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withAlpha(10),
                 ),
               ),
-              const SizedBox(height: 2),
-              if (isLoading)
-                const SpinKitFadingCircle(color: Colors.white, size: 28)
-              else
-                Text(
-                  'B2Y ${balance.toStringAsFixed(4)}',
-                  style: GoogleFonts.orbitron(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Text(
-                userName.toUpperCase(),
-                style: GoogleFonts.rajdhani(
-                  color: Colors.white.withAlpha(204),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-          if (currentUserId != null)
-            StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('pix_purchase_requests')
-                  .where('userId', isEqualTo: currentUserId)
-                  .where('status', isEqualTo: 'pendente')
-                  .snapshots(),
-              builder: (context, snapshot) {
-                final count = snapshot.data?.docs.length ?? 0;
-                if (count == 0) return const SizedBox.shrink();
-                double totalPending = 0;
-                for (final doc in snapshot.data!.docs) {
-                  totalPending += (doc.data()
-                          as Map<String, dynamic>)['amountBRL'] as num? ??
-                      0;
-                }
-                return Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.amberAccent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.hourglass_top,
-                          color: Colors.amberAccent[100],
-                          size: 14,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(22),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            count == 1
-                                ? '1 compra de R\$ ${totalPending.toStringAsFixed(2)} pendente de confirmação'
-                                : '$count compras (R\$ ${totalPending.toStringAsFixed(2)}) pendentes de confirmação',
-                            style: TextStyle(
-                              color: Colors.amberAccent[100],
-                              fontSize: 11.5,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.account_balance_wallet_outlined,
+                                color: Color(0xFF5CFFE0), size: 15),
+                            const SizedBox(width: 6),
+                            Text(
+                              'B2Y Wallet',
+                              style: GoogleFonts.rajdhani(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                letterSpacing: 0.4,
+                              ),
                             ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      Flexible(
+                        child: Text(
+                          userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.rajdhani(
+                            color: Colors.white.withAlpha(190),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: Colors.white.withAlpha(30),
+                        child: Text(
+                          initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Saldo disponível',
+                    style: GoogleFonts.rajdhani(
+                      color: Colors.white.withAlpha(150),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                );
-              },
-            ),
-          Column(
-            children: [
-              Divider(color: Colors.white.withAlpha(51), height: 1),
-              const SizedBox(height: 5),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildWalletAction(
-                    icon: Icons.arrow_downward,
-                    label: 'Depositar',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (ctx) => const BuyCoinsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (ctx) => const TradeB2YScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.storefront_outlined, size: 16),
-                    label: const Text('Trade B2Y'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.cyanAccent[400],
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
+                  const SizedBox(height: 2),
+                  if (isLoading)
+                    const SizedBox(
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child:
+                            SpinKitFadingCircle(color: Colors.white, size: 28),
                       ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                    )
+                  else ...[
+                    Semantics(
+                      label: 'Saldo disponível $balanceText B2Y Coins',
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(
+                              text: 'B2Y ',
+                              style: GoogleFonts.rajdhani(
+                                color: const Color(0xFF5CFFE0),
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            TextSpan(
+                              text: balanceText,
+                              style: GoogleFonts.rajdhani(
+                                color: Colors.white,
+                                fontSize: 40,
+                                height: 1.1,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ]),
+                          maxLines: 1,
+                        ),
                       ),
                     ),
-                  ),
-                  _buildWalletAction(
-                    icon: Icons.arrow_upward,
-                    label: 'Sacar',
-                    onTap: () {
-                      // Lógica para saque
-                    },
+                    const SizedBox(height: 6),
+                    Text(
+                      'Crédito de uso na plataforma. Não é investimento nem rende juros.',
+                      style: GoogleFonts.rajdhani(
+                        color: Colors.white.withAlpha(120),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  if (currentUserId != null)
+                    StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('pix_purchase_requests')
+                          .where('userId', isEqualTo: currentUserId)
+                          .where('status', isEqualTo: 'pendente')
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        final count = snapshot.data?.docs.length ?? 0;
+                        if (count == 0) return const SizedBox.shrink();
+                        double totalPending = 0;
+                        for (final doc in snapshot.data!.docs) {
+                          totalPending += (doc.data()
+                                  as Map<String, dynamic>)['amountBRL'] as num? ??
+                              0;
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amberAccent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.hourglass_top,
+                                  color: Colors.amberAccent[100],
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    count == 1
+                                        ? '1 compra de ${_brl.format(totalPending)} pendente de confirmação'
+                                        : '$count compras (${_brl.format(totalPending)}) pendentes de confirmação',
+                                    style: TextStyle(
+                                      color: Colors.amberAccent[100],
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.add_rounded,
+                          label: 'Depositar',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (ctx) => const BuyCoinsScreen()),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.swap_horiz_rounded,
+                          label: 'Trade',
+                          filled: true,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (ctx) => const TradeB2YScreen()),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _walletAction(
+                          icon: Icons.south_west_rounded,
+                          label: 'Sacar',
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Saque ainda não está disponível. Para converter B2Y Coins use o Trade.')),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildWalletAction({
+  Widget _walletAction({
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    bool filled = false,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(
-          children: [
-            Icon(icon, color: Colors.white70, size: 20),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withAlpha(229),
-                fontSize: 12,
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: filled
+                      ? const Color(0xFF00E5C3)
+                      : Colors.white.withAlpha(26),
+                  border: filled
+                      ? null
+                      : Border.all(color: Colors.white.withAlpha(36)),
+                ),
+                child: Icon(icon,
+                    size: 24, color: filled ? Colors.black : Colors.white),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.rajdhani(
+                  color: Colors.white.withAlpha(220),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -357,9 +483,19 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   StreamSubscription? _totalCo2OffsetStreamSubscription;
   double _totalCo2Offset = 0.0;
+  Stream<CompanyTotals>? _companyTotalsStream;
   bool _isCo2OffsetLoading = true;
 
   PackageInfo? _packageInfo;
+
+  // Veículos que o usuário pode dirigir (os dele + os da frota da empresa).
+  Stream<List<UsableVehicle>>? _vehiclesStream;
+  // Reenvia viagens guardadas no celular quando faltou sinal.
+  Timer? _pendingFlushTimer;
+  // Disponibilidade dos veículos da frota (atribuído / livre / em uso / reservado).
+  FleetStatusResult? _fleetStatus;
+  Timer? _fleetStatusTimer;
+  bool _wasTracking = false;
 
   final FocusNode _simulatedOriginFocusNode = FocusNode();
   final FocusNode _simulatedDestinationFocusNode = FocusNode();
@@ -378,12 +514,22 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _fetchAndSetGpsTabOriginCity();
+        _flushPendingTrips();
       }
+    });
+    _pendingFlushTimer = Timer.periodic(
+      const Duration(minutes: 3),
+      (_) => _flushPendingTrips(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFleetStatus());
+    _fleetStatusTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted && !context.read<TripProvider>().isTracking) _loadFleetStatus();
     });
 
     _tabController = TabController(length: 2, vsync: this);
     final user = _currentUser;
     if (user != null) {
+      _vehiclesStream = VehicleAccessService.watch(user.uid);
       _totalCo2OffsetStreamSubscription = FirebaseFirestore.instance
           .collection('carbon_offsets')
           .where('userId', isEqualTo: user.uid)
@@ -420,8 +566,28 @@ class _DashboardScreenState extends State<DashboardScreen>
     _simulatedDestinationFocusNode.addListener(_onDestinationFocusChange);
   }
 
+  Future<void> _flushPendingTrips() async {
+    try {
+      final sent = await PendingTripQueue.flush();
+      if (sent > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sent == 1
+                ? '1 viagem pendente foi enviada.'
+                : '$sent viagens pendentes foram enviadas.'),
+            backgroundColor: Colors.green[700],
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Falha ao reenviar viagens pendentes: $e');
+    }
+  }
+
   @override
   void dispose() {
+    _pendingFlushTimer?.cancel();
+    _fleetStatusTimer?.cancel();
     _gpsTabScrollController.dispose();
     _simulatorTabScrollController.dispose();
 
@@ -518,6 +684,18 @@ class _DashboardScreenState extends State<DashboardScreen>
     final user = _currentUser;
     if (user == null || !mounted) return;
 
+    // Motorista de empresa só visualiza: quem compensa é a empresa.
+    if (!Provider.of<UserProvider>(context, listen: false).canCompensate) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'A compensação é feita pela sua empresa. Sua viagem já entra nos indicadores dela.'),
+          backgroundColor: Colors.blueGrey,
+        ),
+      );
+      return;
+    }
+
     final dialogContext = context;
     final navigator = Navigator.of(dialogContext);
     final scaffoldMessenger = ScaffoldMessenger.of(dialogContext);
@@ -530,6 +708,20 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     final double coinsNeeded = co2ToOffset;
     final bool hasEnoughBalance = currentBalance >= coinsNeeded;
+
+    // Motorista de frota não compra moedas para a empresa: a compensação da
+    // frota é feita pelo gestor, no Cockpit da Frota.
+    bool isCompanyDriver = false;
+    try {
+      final u = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final d = u.data();
+      isCompanyDriver = d?['accountType'] != 'PJ' &&
+          (d?['companyId'] ?? '').toString().isNotEmpty;
+    } catch (_) {}
+    if (!mounted) return;
 
     await showDialog(
       context: dialogContext,
@@ -566,7 +758,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                'Seu saldo atual: ${currentBalance.toStringAsFixed(4)}',
+                'Seu saldo atual: ${currentBalance.toStringAsFixed(2).replaceAll('.', ',')}',
                 style: GoogleFonts.rajdhani(
                   color:
                       hasEnoughBalance ? Colors.greenAccent : Colors.redAccent,
@@ -616,6 +808,13 @@ class _DashboardScreenState extends State<DashboardScreen>
                   }
                 },
               )
+            else if (isCompanyDriver)
+              Text(
+                'A compensação das emissões da frota é feita pela sua empresa, '
+                'no Cockpit da Frota. Sua viagem já está registrada.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withAlpha(204), height: 1.4),
+              )
             else
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -660,29 +859,42 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<String> _getCityFromCoordinates(Position position) async {
-    // Duas tentativas — reverse geocoding falha às vezes por instabilidade
-    // momentânea de rede, não porque o dado não existe.
-    for (int attempt = 0; attempt < 2; attempt++) {
-      try {
-        final List<Placemark> placemarks = await placemarkFromCoordinates(
-          position.latitude,
-          position.longitude,
-        );
-        if (placemarks.isNotEmpty) {
-          final Placemark place = placemarks.first;
-          final String? city =
-              (place.locality != null && place.locality!.isNotEmpty)
-                  ? place.locality
-                  : ((place.subAdministrativeArea != null &&
-                          place.subAdministrativeArea!.isNotEmpty)
-                      ? place.subAdministrativeArea
-                      : place.administrativeArea);
-          if (city != null && city.isNotEmpty) return city;
+    // Celular: geocodificação nativa, duas tentativas (falha às vezes por
+    // instabilidade momentânea de rede, não porque o dado não existe).
+    if (!kIsWeb) {
+      for (int attempt = 0; attempt < 2; attempt++) {
+        try {
+          final List<Placemark> placemarks = await placemarkFromCoordinates(
+            position.latitude,
+            position.longitude,
+          );
+          if (placemarks.isNotEmpty) {
+            final Placemark place = placemarks.first;
+            final String? city =
+                (place.locality != null && place.locality!.isNotEmpty)
+                    ? place.locality
+                    : ((place.subAdministrativeArea != null &&
+                            place.subAdministrativeArea!.isNotEmpty)
+                        ? place.subAdministrativeArea
+                        : place.administrativeArea);
+            if (city != null && city.isNotEmpty) return city;
+          }
+        } catch (e) {
+          debugPrint("Erro ao buscar cidade (tentativa ${attempt + 1}): $e");
+          if (attempt == 0) await Future.delayed(const Duration(seconds: 1));
         }
-      } catch (e) {
-        debugPrint("Erro ao buscar cidade (tentativa ${attempt + 1}): $e");
-        if (attempt == 0) await Future.delayed(const Duration(seconds: 1));
       }
+    }
+    // Web (onde o pacote nativo não existe) ou plano B no celular: servidor.
+    try {
+      final res = await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('reverseGeocodeCity')
+          .call<dynamic>({'lat': position.latitude, 'lng': position.longitude});
+      final m = Map<String, dynamic>.from(res.data as Map);
+      final city = (m['city'] ?? '').toString();
+      if (m['ok'] == true && city.isNotEmpty) return city;
+    } catch (e) {
+      debugPrint('Erro ao buscar cidade no servidor: $e');
     }
     return 'Local Desconhecido';
   }
@@ -853,24 +1065,10 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Future<void> _logout() async {
-    _totalCo2OffsetStreamSubscription?.cancel();
-
-    try {
-      if (mounted) {
-        context.read<UserProvider>().clearUserDataOnLogout();
-        context.read<TripProvider>().resetTripState();
-        context.read<WalletProvider>().resetWalletState();
-      }
-
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      debugPrint("Um erro ocorreu durante o processo de logout: $e");
-      if (FirebaseAuth.instance.currentUser != null) {
-        await FirebaseAuth.instance.signOut();
-      }
-    }
-  }
+  Future<void> _logout() => confirmAndSignOut(
+        context,
+        onConfirmed: () => _totalCo2OffsetStreamSubscription?.cancel(),
+      );
 
   Future<XFile?> _pickImageWithCamera(String imagePurpose) async {
     if (!mounted) return null;
@@ -1361,6 +1559,25 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  bool _isPilotVehicle(String? plate) {
+    final p = (plate ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    return p.isNotEmpty && kPilotPlatesWithoutValidation.contains(p);
+  }
+
+  /// Piloto: segue sem fotos. A placa do cadastro vale como lida e o
+  /// servidor registra a viagem com pilotMode: true.
+  Future<Map<String, dynamic>?> _pilotStartImages() async {
+    if (!mounted) return null;
+    final tripProvider = context.read<TripProvider>();
+    tripProvider.setStartImagesData(
+      plateImageURL: '',
+      ocrPlateResult: tripProvider.selectedVehicle?.licensePlate,
+      odometerStartImageURL: '',
+      ocrOdometerResult: null,
+    );
+    return {'status': 'pilot'};
+  }
+
   Future<Map<String, dynamic>?> _captureAndUploadStartImages() async {
     if (!mounted) return null;
     final tripProvider = context.read<TripProvider>();
@@ -1408,65 +1625,116 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  Future<void> _loadFleetStatus() async {
+    final result = await VehicleAccessService.fleetStatus();
+    if (!mounted || result == null) return;
+    setState(() => _fleetStatus = result);
+    // Motorista com veículo atribuído pelo gestor já entra com ele selecionado.
+    final trip = context.read<TripProvider>();
+    final id = result.assignedVehicleId;
+    if (id != null && !trip.isTracking && trip.selectedVehicle == null) {
+      final v = result.byId[id];
+      if (v != null && !v.isBlocked) {
+        trip.selectVehicleForTrip(SelectedVehicleInfo(
+          vehicleId: v.id,
+          vehicleType: vehicleTypeFromString(v.type),
+          displayName: v.name,
+          licensePlate: v.plate.isEmpty ? null : v.plate,
+          category: v.category,
+        ));
+      }
+    }
+  }
+
+  /// Mensagem de bloqueio (em uso / reservado) para veículos da frota; null se livre.
+  String? _blockedReason(String vehicleId) => _fleetStatus?.byId[vehicleId]?.blockedMessage;
+
+  void _showBlockedSnack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.orange[800]),
+    );
+  }
+
+  Widget _statusBadge(FleetVehicleStatus st) {
+    Color color;
+    IconData icon;
+    switch (st.status) {
+      case 'mine_in_use':
+      case 'assigned_to_me':
+        color = Colors.cyanAccent;
+        icon = Icons.verified_user_outlined;
+        break;
+      case 'available':
+        color = Colors.greenAccent;
+        icon = Icons.check_circle_outline;
+        break;
+      case 'reserved':
+        color = Colors.amberAccent;
+        icon = Icons.lock_outline;
+        break;
+      default:
+        color = Colors.redAccent;
+        icon = Icons.local_shipping_outlined;
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withAlpha(28),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withAlpha(120)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(st.label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<SelectedVehicleInfo?> _fetchAndShowVehicleSelectionDialog({
     String? currentSelectedVehicleId,
+    bool forSimulation = false,
   }) async {
     final user = _currentUser;
     if (user == null || !mounted) return null;
 
     final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final vehiclesSnapshot = await FirebaseFirestore.instance
-        .collection('vehicles')
-        .where('userId', isEqualTo: user.uid)
-        .get();
+    final usable = await VehicleAccessService.load(user.uid);
 
     if (!mounted) return null;
-    if (vehiclesSnapshot.docs.isEmpty) {
+    if (usable.isEmpty) {
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Nenhum veículo cadastrado.')),
+        SnackBar(
+          content: Text(forSimulation
+              ? 'Você ainda não tem veículo cadastrado. Cadastre um em "Meus Veículos" para simular.'
+              : 'Nenhum veículo cadastrado. Cadastre um em "Meus Veículos" para iniciar uma viagem.'),
+          backgroundColor: Colors.orangeAccent,
+        ),
       );
       return null;
     }
-    final modelIds = vehiclesSnapshot.docs
-        .map((doc) => doc.data()['modelId'] as String?)
-        .where((id) => id != null)
-        .toList();
-    if (modelIds.isEmpty) {
-      if (mounted) {
-        scaffoldMessenger.showSnackBar(
-          const SnackBar(
-            content: Text('Veículos com formato antigo. Cadastre novamente.'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-      return null;
-    }
-    final modelsSnapshot = await FirebaseFirestore.instance
-        .collection('vehicle_models')
-        .where(FieldPath.documentId, whereIn: modelIds)
-        .get();
-    final modelsDataMap = {
-      for (var doc in modelsSnapshot.docs) doc.id: doc.data(),
+    final fleetVehicleIds = <String>{
+      for (final v in usable)
+        if (v.isCompanyFleet) v.id,
     };
-
-    final userVehicles = vehiclesSnapshot.docs
-        .map((vehicleDoc) {
-          final vehicleInfo = vehicleDoc.data();
-          final modelId = vehicleInfo['modelId'] as String?;
-          final modelData = modelsDataMap[modelId];
-          if (modelData == null) return null;
-
-          return SelectedVehicleInfo(
-            vehicleId: vehicleDoc.id,
-            displayName:
-                '${modelData['make'] ?? '?'} ${modelData['model'] ?? '?'} (${modelData['year']})',
-            vehicleType: vehicleTypeFromString(modelData['type'] as String?),
-            licensePlate: vehicleInfo['licensePlate'] as String?,
-            category: vehicleInfo['category'] as String?,
-          );
-        })
-        .whereType<SelectedVehicleInfo>()
+    final userVehicles = usable
+        .map(
+          (v) => SelectedVehicleInfo(
+            vehicleId: v.id,
+            displayName: v.displayName,
+            vehicleType: v.type,
+            licensePlate: v.plate.isEmpty ? null : v.plate,
+            category: v.category,
+          ),
+        )
         .toList();
 
     if (!mounted) return null;
@@ -1476,7 +1744,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         return AlertDialog(
           backgroundColor: Colors.grey[900],
           title: Text(
-            'Selecione um Veículo',
+            forSimulation ? 'Veículo da simulação' : 'Selecione um Veículo',
             style: GoogleFonts.orbitron(color: Colors.cyanAccent[400]),
           ),
           content: SizedBox(
@@ -1488,6 +1756,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                 final vehicle = userVehicles[index];
                 final isCurrentlySelected =
                     vehicle.vehicleId == currentSelectedVehicleId;
+                final fleetStatus = _fleetStatus?.byId[vehicle.vehicleId];
+                // Simulação não ocupa o veículo: nunca é bloqueada por "em viagem"/"reservado".
+                final subtitle = forSimulation
+                    ? '${vehicle.licensePlate ?? 'Sem placa'}'
+                        ' · ${vehicle.vehicleType?.displayName ?? 'Tipo não definido'}'
+                    : '${vehicle.licensePlate ?? 'Sem placa'}'
+                        '${fleetVehicleIds.contains(vehicle.vehicleId) ? ' · Frota da empresa' : ''}'
+                        '${fleetStatus == null ? '' : '\n${fleetStatus.label}'}';
                 return ListTile(
                   leading: Icon(
                     vehicle.vehicleType?.icon ?? Icons.car_rental,
@@ -1496,6 +1772,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                   title: Text(
                     vehicle.displayName,
                     style: const TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    subtitle,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12.5),
                   ),
                   trailing: Icon(
                     isCurrentlySelected
@@ -1506,7 +1786,16 @@ class _DashboardScreenState extends State<DashboardScreen>
                         : Colors.white38,
                     size: 22,
                   ),
-                  onTap: () => Navigator.of(dialogContext).pop(vehicle),
+                  onTap: () {
+                    if (!forSimulation) {
+                      final blocked = _blockedReason(vehicle.vehicleId);
+                      if (blocked != null) {
+                        _showBlockedSnack(blocked);
+                        return;
+                      }
+                    }
+                    Navigator.of(dialogContext).pop(vehicle);
+                  },
                 );
               },
             ),
@@ -1538,17 +1827,60 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<void> _showVehicleSelectionDialogForSimulator() async {
-    final selectedVehicleInfoMap = await _fetchAndShowVehicleSelectionDialog(
+    final info = await _fetchAndShowVehicleSelectionDialog(
       currentSelectedVehicleId: _selectedVehicleIdForSimulator,
+      forSimulation: true,
     );
-    if (selectedVehicleInfoMap != null && mounted) {
-      setState(() {
-        _selectedVehicleIdForSimulator = selectedVehicleInfoMap.vehicleId;
-        _selectedVehicleTypeForSimulator = selectedVehicleInfoMap.vehicleType;
-        _simulatedVehicleDisplayName = selectedVehicleInfoMap.displayName;
-        _simulationResult = null;
-      });
+    if (info == null || !mounted) return;
+    var type = info.vehicleType;
+    if (type == null) {
+      // Cadastro sem tipo (ex.: veículo vindo da FIPE sem catálogo): pergunta
+      // em vez de falhar com uma mensagem genérica.
+      type = await _askVehicleTypeForSimulation(info.displayName);
+      if (type == null || !mounted) return;
     }
+    setState(() {
+      _selectedVehicleIdForSimulator = info.vehicleId;
+      _selectedVehicleTypeForSimulator = type;
+      _simulatedVehicleDisplayName = info.displayName;
+      _simulationResult = null;
+    });
+  }
+
+  Future<VehicleType?> _askVehicleTypeForSimulation(String vehicleName) {
+    return showDialog<VehicleType>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: Colors.grey[900],
+        title: Text(
+          'Que tipo é "$vehicleName"?',
+          style: GoogleFonts.orbitron(color: Colors.cyanAccent[400], fontSize: 14),
+        ),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Este veículo está sem tipo no cadastro. Escolha o mais parecido para calcular a simulação.',
+              style: TextStyle(color: Colors.white60, fontSize: 12.5),
+            ),
+          ),
+          for (final t in VehicleType.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(t),
+              child: Row(
+                children: [
+                  Icon(t.icon, color: t.displayColor, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(t.displayName,
+                        style: const TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _toggleTracking() async {
@@ -1581,11 +1913,15 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       try {
         String finalDestinationCity = 'Local Desconhecido';
+        double? endLat;
+        double? endLng;
 
         try {
           Position endPosition = await Geolocator.getCurrentPosition(
             desiredAccuracy: LocationAccuracy.medium,
           );
+          endLat = endPosition.latitude;
+          endLng = endPosition.longitude;
           finalDestinationCity = await _getCityFromCoordinates(endPosition);
         } catch (e) {
           debugPrint("Erro ao obter localização final: $e");
@@ -1604,10 +1940,24 @@ class _DashboardScreenState extends State<DashboardScreen>
           origin: _originController.text,
           destination: _destinationController.text,
           endCity: finalDestinationCity,
-          captureEndImage: _captureAndUploadEndOdometerImage(),
+          captureEndImage: _isPilotVehicle(tripProvider.selectedVehicle?.licensePlate)
+              ? Future<Map<String, String?>?>.value(null)
+              : _captureAndUploadEndOdometerImage(),
+          endLat: endLat,
+          endLng: endLng,
         );
 
-        if (mounted && resultData != null) {
+        if (mounted && resultData != null && resultData['queued'] == true) {
+          scaffoldMessenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Sem sinal agora: a viagem foi salva no celular e será enviada automaticamente quando a conexão voltar.',
+              ),
+              backgroundColor: Colors.blueGrey,
+              duration: Duration(seconds: 8),
+            ),
+          );
+        } else if (mounted && resultData != null) {
           final results = resultData['tripResult'] as TripFinalizationResult;
           final tripId = resultData['tripId'] as String;
 
@@ -1624,15 +1974,24 @@ class _DashboardScreenState extends State<DashboardScreen>
           final distanceKmSnapshot = tripProvider.currentDistanceKm;
 
           if (!mounted) return;
+          final canCompensate =
+              Provider.of<UserProvider>(context, listen: false).canCompensate;
           await Navigator.of(context).push(
             MaterialPageRoute(
               builder: (ctx) => TripSummaryScreen(
+                accountingNote: results.isPendingApproval
+                    ? 'Viagem enviada para aprovação do gestor da sua empresa. Ele confere a placa, o hodômetro e o itinerário; depois de aprovada ela entra nos indicadores da empresa. Você acompanha a situação no Histórico de Viagens.'
+                    : ((results.isEmission && !canCompensate)
+                        ? 'Esta viagem já entra nos indicadores da sua empresa. A compensação das emissões é feita pelo gestor, no Cockpit da Frota.'
+                        : null),
                 routePoints: routePointsSnapshot,
                 vehicleDisplayName: vehicleDisplayNameSnapshot,
                 licensePlate: vehiclePlateSnapshot,
                 distanceKm: distanceKmSnapshot,
                 result: results,
-                onCompensate: results.isEmission
+                onCompensate: (results.isEmission &&
+                        canCompensate &&
+                        !results.isPendingApproval)
                     ? () => _showCompensationDialog(
                           co2ToOffset: results.co2EmittedKg,
                           tripId: tripId,
@@ -1642,7 +2001,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             ),
           );
 
-          if (mounted && !results.isEmission && results.creditsEarned > 0) {
+          if (mounted &&
+              !results.isEmission &&
+              results.creditsEarned > 0 &&
+              !results.isPendingApproval) {
             scaffoldMessenger.showSnackBar(
               SnackBar(
                 content: Text(
@@ -1671,21 +2033,49 @@ class _DashboardScreenState extends State<DashboardScreen>
         }
       }
     } else {
+      // Na Web não há câmera/GPS contínuo confiáveis: explica em vez de falhar.
+      if (kIsWeb) {
+        final goOn = await _askTripWebNotice();
+        if (goOn != true || !mounted) return;
+      }
       if (tripProvider.selectedVehicle == null) {
-        scaffoldMessenger.showSnackBar(
-          const SnackBar(
-            content: Text('Selecione um veículo.'),
-            backgroundColor: Colors.orangeAccent,
+        await _showTripProblem(
+          const _TripProblem(
+            title: 'Escolha o veículo da viagem',
+            message:
+                'Antes de iniciar, selecione o veículo que você vai dirigir. Depois você fotografa a placa e o hodômetro.',
+            icon: Icons.directions_car_outlined,
           ),
+          actionLabel: 'Escolher veículo',
+          onAction: _showVehicleSelectionDialogForTracking,
         );
+        return;
+      }
+      final plateOk = (tripProvider.selectedVehicle?.licensePlate ?? '')
+          .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+          .isNotEmpty;
+      if (!plateOk) {
+        await _showTripProblem(const _TripProblem(
+          title: 'Veículo sem placa cadastrada',
+          message:
+              'Este veículo não tem placa no cadastro, e a placa é conferida na foto antes de iniciar. Abra "Meus Veículos", cadastre a placa e tente de novo.',
+          icon: Icons.pin_outlined,
+        ));
         return;
       }
       try {
         bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
         if (!mounted) return;
         if (!serviceEnabled) {
-          scaffoldMessenger.showSnackBar(
-            const SnackBar(content: Text('GPS desativado.')),
+          await _showTripProblem(
+            const _TripProblem(
+              title: 'Ligue o GPS',
+              message:
+                  'A viagem é medida pelo GPS do aparelho. Ligue a localização e toque em "Iniciar Viagem" de novo.',
+              icon: Icons.location_off_outlined,
+            ),
+            actionLabel: kIsWeb ? null : 'Abrir ajustes',
+            onAction: kIsWeb ? null : () => Geolocator.openLocationSettings(),
           );
           return;
         }
@@ -1694,9 +2084,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           permission = await Geolocator.requestPermission();
           if (!mounted) return;
           if (permission == LocationPermission.denied) {
-            scaffoldMessenger.showSnackBar(
-              const SnackBar(content: Text('Permissão negada.')),
-            );
+            await _showTripProblem(const _TripProblem(
+              title: 'Precisamos da sua localização',
+              message:
+                  'Sem permissão de localização não dá para medir os quilômetros. Toque em "Iniciar Viagem" e permita o acesso quando o aparelho perguntar.',
+              icon: Icons.location_disabled_outlined,
+            ));
             return;
           }
         }
@@ -1706,21 +2099,225 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
-        await tripProvider.startTracking(
-          captureStartImages: _captureAndUploadStartImages(),
-        );
-      } catch (e) {
-        if (mounted) {
+        final pilot = _isPilotVehicle(tripProvider.selectedVehicle?.licensePlate);
+        if (pilot && mounted) {
           scaffoldMessenger.showSnackBar(
-            SnackBar(
-              content: Text('Erro ao iniciar viagem: $e'),
-              backgroundColor: Colors.redAccent,
+            const SnackBar(
+              content: Text(
+                  'Modo piloto: esta placa inicia e encerra a viagem sem fotos de placa e hodômetro.'),
+              backgroundColor: Colors.blueGrey,
+              duration: Duration(seconds: 5),
             ),
           );
-          tripProvider.resetTripState();
+        }
+        await tripProvider.startTracking(
+          captureStartImages:
+              pilot ? _pilotStartImages() : _captureAndUploadStartImages(),
+          origin: _originController.text,
+        );
+      } catch (e) {
+        final problem = _friendlyTripError(e);
+        tripProvider.resetTripState();
+        if (!mounted) return;
+        if (!problem.isError) {
+          // Cancelou de propósito: aviso discreto, sem susto.
+          scaffoldMessenger.showSnackBar(
+            SnackBar(
+              content: Text(problem.message),
+              backgroundColor: Colors.blueGrey,
+              duration: const Duration(seconds: 6),
+            ),
+          );
+        } else {
+          await _showTripProblem(problem);
         }
       }
     }
+  }
+
+  /// Aviso de Web: só segue se o usuário insistir.
+  Future<bool?> _askTripWebNotice() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        icon: const Icon(Icons.smartphone, color: Colors.cyanAccent, size: 32),
+        title: const Text('Inicie a viagem pelo app do celular',
+            style: TextStyle(color: Colors.white, fontSize: 17),
+            textAlign: TextAlign.center),
+        content: const Text(
+          'A viagem usa a câmera (placa e hodômetro) e o GPS acompanhando os quilômetros. Isso funciona direito no app Android/iPhone, não no navegador. Aqui no computador você acompanha tudo e usa a simulação.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Tentar mesmo assim',
+                style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.cyanAccent[400], foregroundColor: Colors.black),
+            onPressed: () async {
+              Navigator.of(ctx).pop(false);
+              await launchUrl(Uri.parse('https://appcarbon.com.br/baixar/'),
+                  mode: LaunchMode.externalApplication);
+            },
+            child: const Text('Baixar o app'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Traduz erros técnicos de início de viagem em algo que o motorista entende.
+  _TripProblem _friendlyTripError(Object e) {
+    final raw = e.toString().replaceFirst(RegExp(r'^(Exception|FirebaseFunctionsException)[:\s]*'), '').trim();
+    final low = raw.toLowerCase();
+    if (low.contains('cancelad')) {
+      return const _TripProblem(
+        title: 'Início cancelado',
+        message:
+            'Você saiu antes de terminar as fotos da placa e do hodômetro. Toque em "Iniciar Viagem" quando quiser tentar de novo.',
+        icon: Icons.info_outline,
+        isError: false,
+      );
+    }
+    if (low.contains('placa fotografada')) {
+      return _TripProblem(
+        title: 'A placa da foto não confere',
+        message:
+            '$raw\n\nFotografe a placa do veículo escolhido, ou troque o veículo antes de iniciar.',
+        icon: Icons.pin_outlined,
+      );
+    }
+    if (low.contains('não possui placa') || low.contains('nao possui placa')) {
+      return const _TripProblem(
+        title: 'Veículo sem placa cadastrada',
+        message: 'Cadastre a placa deste veículo em "Meus Veículos" e tente de novo.',
+        icon: Icons.pin_outlined,
+      );
+    }
+    if (low.contains('desativado')) {
+      return _TripProblem(
+        title: 'Seu acesso está desativado',
+        message: raw,
+        icon: Icons.block,
+      );
+    }
+    if (low.contains('em viagem') || low.contains('reservad') || low.contains('em uso')) {
+      return _TripProblem(
+        title: 'Veículo indisponível agora',
+        message: raw,
+        icon: Icons.local_shipping_outlined,
+      );
+    }
+    if (low.contains('não pertence') || low.contains('nao pertence')) {
+      return _TripProblem(
+        title: 'Veículo não liberado para você',
+        message: raw,
+        icon: Icons.lock_outline,
+      );
+    }
+    if (low.contains('unavailable') ||
+        low.contains('network') ||
+        low.contains('socket') ||
+        low.contains('timeout')) {
+      return const _TripProblem(
+        title: 'Sem conexão',
+        message: 'Confira sua internet e toque em "Iniciar Viagem" de novo.',
+        icon: Icons.wifi_off,
+      );
+    }
+    if (low.contains('urls das imagens')) {
+      return const _TripProblem(
+        title: 'As fotos não foram enviadas',
+        message:
+            'Não conseguimos enviar as fotos da placa e do hodômetro. Verifique a internet e tente de novo.',
+        icon: Icons.cloud_off_outlined,
+      );
+    }
+    return _TripProblem(
+      title: 'Não foi possível iniciar a viagem',
+      message:
+          'Tente de novo. Se continuar, fale com o gestor da frota ou com o suporte.\n\nDetalhe: ${raw.isEmpty ? 'sem detalhe' : raw}',
+      icon: Icons.error_outline,
+    );
+  }
+
+  Future<void> _showTripProblem(
+    _TripProblem p, {
+    String? actionLabel,
+    FutureOr<void> Function()? onAction,
+  }) async {
+    if (!mounted) return;
+    final doAction = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        icon: Icon(p.icon,
+            color: p.isError ? Colors.orangeAccent : Colors.cyanAccent, size: 34),
+        title: Text(p.title,
+            style: const TextStyle(color: Colors.white, fontSize: 17),
+            textAlign: TextAlign.center),
+        content: Text(p.message, style: const TextStyle(color: Colors.white70)),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Entendi', style: TextStyle(color: Colors.white70)),
+          ),
+          if (actionLabel != null && onAction != null)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.cyanAccent[400],
+                  foregroundColor: Colors.black),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(actionLabel),
+            ),
+        ],
+      ),
+    );
+    if (doAction == true && mounted && onAction != null) await onAction();
+  }
+
+  /// Distância de carro entre as duas cidades. Tenta o servidor (funciona em
+  /// celular e Web) e, se ele não responder, a função HTTP antiga.
+  Future<_RouteLookup> _lookupRouteKm(String origin, String destination) async {
+    try {
+      final res = await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('getRouteDistance')
+          .call<dynamic>({'origin': origin, 'destination': destination});
+      final m = Map<String, dynamic>.from(res.data as Map);
+      if (m['ok'] == true && m['distanceKm'] is num) {
+        return _RouteLookup(km: (m['distanceKm'] as num).toDouble());
+      }
+      if (m['reason'] == 'not_found') return const _RouteLookup(notFound: true);
+    } catch (e) {
+      debugPrint('[Distância] função getRouteDistance indisponível: $e');
+    }
+    try {
+      final url = Uri.parse(
+        'https://getdirections-h666d3kl7a-uc.a.run.app'
+        '?origin=${Uri.encodeComponent(origin)}'
+        '&destination=${Uri.encodeComponent(destination)}',
+      );
+      final r = await http.get(url).timeout(const Duration(seconds: 12));
+      if (r.statusCode == 200) {
+        final data = json.decode(r.body);
+        if (data['status'] == 'OK' && (data['routes'] as List).isNotEmpty) {
+          final meters = data['routes'][0]['legs'][0]['distance']['value'] as num;
+          return _RouteLookup(km: meters / 1000.0);
+        }
+        if (data['status'] == 'NOT_FOUND' || data['status'] == 'ZERO_RESULTS') {
+          return const _RouteLookup(notFound: true);
+        }
+      }
+    } catch (e) {
+      debugPrint('[Distância] função HTTP indisponível: $e');
+    }
+    return const _RouteLookup();
   }
 
   Future<void> _fetchAndSetDistance() async {
@@ -1731,7 +2328,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Preencha a cidade de origem e destino para buscar a distância.',
+              'Preencha a cidade de origem e a de destino para calcular a distância.',
             ),
             backgroundColor: Colors.orangeAccent,
           ),
@@ -1741,95 +2338,61 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
     setState(() => _isFetchingDistance = true);
     try {
-      final List<Location> originLocations = await locationFromAddress(origin);
-      if (originLocations.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Não foi possível localizar a cidade de origem: $origin',
-              ),
-              backgroundColor: Colors.orangeAccent,
-            ),
-          );
-        }
-        return;
-      }
-      final List<Location> destinationLocations = await locationFromAddress(
-        destination,
-      );
-      if (destinationLocations.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Não foi possível localizar a cidade de destino: $destination',
-              ),
-              backgroundColor: Colors.orangeAccent,
-            ),
-          );
-        }
-        return;
-      }
+      final lookup = await _lookupRouteKm(origin, destination);
+      double? distanceKm = lookup.km;
+      bool isRealRoute = distanceKm != null;
 
-      final Location originLocation = originLocations.first;
-      final Location destinationLocation = destinationLocations.first;
-
-      // Distância real via Cloud Function getDirections (proxy seguro, sem
-      // chave exposta no app). Se falhar por qualquer motivo, cai no
-      // cálculo de linha reta como plano B — a simulação nunca trava.
-      double? routeDistanceKm;
-      try {
-        final directionsCloudFunctionUrl = Uri.parse(
-          'https://getdirections-h666d3kl7a-uc.a.run.app'
-          '?origin=${Uri.encodeComponent('${originLocation.latitude},${originLocation.longitude}')}'
-          '&destination=${Uri.encodeComponent('${destinationLocation.latitude},${destinationLocation.longitude}')}',
-        );
-        final directionsResponse = await http.get(directionsCloudFunctionUrl);
-        if (directionsResponse.statusCode == 200) {
-          final directionsData = json.decode(directionsResponse.body);
-          if (directionsData['status'] == 'OK' &&
-              (directionsData['routes'] as List).isNotEmpty) {
-            final int meters = directionsData['routes'][0]['legs'][0]
-                ['distance']['value'] as int;
-            routeDistanceKm = meters / 1000.0;
+      // Plano B no celular: linha reta entre as duas cidades. (O pacote de
+      // geocodificação não existe na Web, por isso só aqui.)
+      if (distanceKm == null && !lookup.notFound && !kIsWeb) {
+        try {
+          final o = await locationFromAddress(origin);
+          final d = await locationFromAddress(destination);
+          if (o.isNotEmpty && d.isNotEmpty) {
+            distanceKm = Geolocator.distanceBetween(
+                  o.first.latitude, o.first.longitude,
+                  d.first.latitude, d.first.longitude,
+                ) /
+                1000.0;
           }
+        } catch (e) {
+          debugPrint('[Distância] geocodificação local falhou: $e');
         }
-      } catch (_) {
-        // Falha silenciosa: segue para o fallback de linha reta abaixo.
       }
-
-      final bool isRealRoute = routeDistanceKm != null;
-      final double distanceInKm = routeDistanceKm ??
-          (Geolocator.distanceBetween(
-                originLocation.latitude,
-                originLocation.longitude,
-                destinationLocation.latitude,
-                destinationLocation.longitude,
-              ) /
-              1000.0);
 
       if (!mounted) return;
-      setState(
-        () => _simulatedDistanceKmController.text =
-            distanceInKm.toStringAsFixed(1),
-      );
+      if (distanceKm == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(lookup.notFound
+                ? 'Não achamos uma rota de carro entre "$origin" e "$destination". Escolha as cidades na lista que aparece ao digitar (ex.: Campinas, SP) ou digite a distância em km.'
+                : 'Não foi possível calcular a distância agora. Digite a distância em km no campo abaixo ou tente de novo em instantes.'),
+            backgroundColor: Colors.orangeAccent,
+            duration: const Duration(seconds: 7),
+          ),
+        );
+        return;
+      }
+      final km = distanceKm;
+      setState(() => _simulatedDistanceKmController.text = km.toStringAsFixed(1));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             isRealRoute
-                ? 'Distância pela rota: ${distanceInKm.toStringAsFixed(1)} KM.'
-                : 'Distância aproximada (linha reta): ${distanceInKm.toStringAsFixed(1)} KM.',
+                ? 'Distância pela rota: ${km.toStringAsFixed(1)} km.'
+                : 'Distância aproximada (linha reta): ${km.toStringAsFixed(1)} km.',
           ),
           backgroundColor: isRealRoute ? Colors.green : Colors.orangeAccent,
         ),
       );
     } catch (e) {
+      debugPrint('[Distância] erro inesperado: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Erro ao calcular distância entre as cidades.'),
-            backgroundColor: Colors.red,
+            content: Text(
+                'Não foi possível calcular a distância. Digite a distância em km no campo abaixo.'),
+            backgroundColor: Colors.redAccent,
           ),
         );
       }
@@ -1932,44 +2495,45 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  void _simSnack(String message, {Color color = Colors.orangeAccent}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+
   Future<void> _runTripSimulation() async {
-    if (_selectedVehicleIdForSimulator == null ||
-        _selectedVehicleTypeForSimulator == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Por favor, selecione um veículo para a simulação.'),
-            backgroundColor: Colors.orangeAccent,
-          ),
-        );
-      }
+    if (_selectedVehicleIdForSimulator == null) {
+      _simSnack('Escolha o veículo da simulação (toque em "Selecione um veículo").');
       return;
     }
-    final distanceText = _simulatedDistanceKmController.text.trim().replaceAll(
-          ',',
-          '.',
-        );
-    if (distanceText.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Por favor, insira ou busque a distância em KM.'),
-            backgroundColor: Colors.orangeAccent,
-          ),
-        );
-      }
+    final type = _selectedVehicleTypeForSimulator;
+    if (type == null) {
+      _simSnack(
+          'Não sei o tipo deste veículo. Escolha o veículo de novo e informe o tipo.');
       return;
+    }
+    var distanceText = _simulatedDistanceKmController.text.trim();
+    if (distanceText.isEmpty) {
+      _simSnack(
+          'Informe a distância: preencha origem e destino (calculamos sozinhos) ou digite os km.');
+      return;
+    }
+    // "1.234,5" -> 1234.5 ; "85,5" -> 85.5 ; "120" -> 120
+    if (distanceText.contains(',')) {
+      distanceText = distanceText.replaceAll('.', '').replaceAll(',', '.');
     }
     final double? distanceKm = double.tryParse(distanceText);
     if (distanceKm == null || distanceKm <= 0) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Por favor, insira uma distância válida em KM.'),
-            backgroundColor: Colors.orangeAccent,
-          ),
-        );
-      }
+      _simSnack('A distância precisa ser um número maior que zero (ex.: 120 ou 85,5).');
+      return;
+    }
+    if (distanceKm > 20000) {
+      _simSnack('Distância muito grande para uma viagem de carro. Confira o valor em km.');
       return;
     }
 
@@ -1977,21 +2541,34 @@ class _DashboardScreenState extends State<DashboardScreen>
       _isCalculatingSimulation = true;
       _simulationResult = null;
     });
-
-    final results = await _carbonService.getTripCalculationResults(
-      vehicleType: _selectedVehicleTypeForSimulator!,
-      distanceKm: distanceKm,
-    );
-
-    if (mounted) {
-      setState(() {
-        _simulationResult = results;
-        _isCalculatingSimulation = false;
-      });
+    try {
+      final results = await _carbonService.getTripCalculationResults(
+        vehicleType: type,
+        distanceKm: distanceKm,
+      );
+      if (mounted) {
+        setState(() {
+          _simulationResult = results;
+          _isCalculatingSimulation = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[Simulação] erro: $e');
+      if (mounted) setState(() => _isCalculatingSimulation = false);
+      _simSnack('Não foi possível calcular agora. Tente de novo.', color: Colors.redAccent);
     }
   }
 
   Widget _buildIndicatorsSection(String userId) {
+    // Conta da empresa: indicadores da frota inteira (próprias + motoristas, só
+    // viagens aprovadas) e a compensação em cima desse total.
+    if (Provider.of<UserProvider>(context).accountType == 'PJ') {
+      return _buildCompanyIndicators(userId);
+    }
+    void openHistory() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const TripHistoryScreen()));
+    void openTransactions() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const TransactionHistoryScreen()));
     const Color kmColor = Colors.blueAccent;
     const Color co2SavedColor = Colors.greenAccent;
     const Color co2EmittedColor = Color(0xFFff4d4d);
@@ -2006,6 +2583,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         double totalKm = 0.0;
         double totalCO2Saved = 0.0;
         double totalCO2Emitido = 0.0;
+        int pendingApproval = 0;
 
         bool tripIndicatorsLoading =
             tripSnapshot.connectionState == ConnectionState.waiting;
@@ -2013,6 +2591,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         if (tripSnapshot.hasData && tripSnapshot.data!.docs.isNotEmpty) {
           for (var doc in tripSnapshot.data!.docs) {
             final data = doc.data() as Map<String, dynamic>? ?? {};
+            if (data['approvalStatus'] == 'pending') pendingApproval++;
             totalKm += (data['distanceKm'] as num?)?.toDouble() ?? 0.0;
             totalCO2Saved += (data['co2SavedKg'] as num?)?.toDouble() ?? 0.0;
             totalCO2Emitido +=
@@ -2020,6 +2599,10 @@ class _DashboardScreenState extends State<DashboardScreen>
           }
         }
         final double netCo2ToOffset = totalCO2Emitido - _totalCo2Offset;
+        // Motorista de empresa só visualiza: a empresa contabiliza e compensa.
+        final bool canCompensate =
+            Provider.of<UserProvider>(context).canCompensate;
+        final int tripCount = tripSnapshot.data?.docs.length ?? 0;
 
         final List<Map<String, dynamic>> indicatorsData = [
           {
@@ -2031,6 +2614,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             'icon': Icons.drive_eta_outlined,
             'color': kmColor,
             'action': null,
+            'onTap': openHistory,
             'valueFontSize': 18.0,
           },
           {
@@ -2042,17 +2626,23 @@ class _DashboardScreenState extends State<DashboardScreen>
             'icon': Icons.eco,
             'color': co2SavedColor,
             'action': null,
+            'onTap': openHistory,
             'valueFontSize': 18.0,
           },
           {
-            'title': 'CO₂ A COMPENSAR',
-            'isLoading': tripIndicatorsLoading || _isCo2OffsetLoading,
-            'numericValue': netCo2ToOffset > 0 ? netCo2ToOffset : 0.0,
+            'title': canCompensate ? 'CO₂ A COMPENSAR' : 'CO₂ EMITIDO',
+            'isLoading': canCompensate
+                ? (tripIndicatorsLoading || _isCo2OffsetLoading)
+                : tripIndicatorsLoading,
+            'numericValue': canCompensate
+                ? (netCo2ToOffset > 0 ? netCo2ToOffset : 0.0)
+                : totalCO2Emitido,
             'fractionDigits': 2,
             'suffix': ' kg',
             'icon': Icons.smoke_free,
             'color': co2EmittedColor,
-            'action': (netCo2ToOffset > 0.01 &&
+            'action': (canCompensate &&
+                    netCo2ToOffset > 0.01 &&
                     !tripIndicatorsLoading &&
                     !_isCo2OffsetLoading)
                 ? TextButton(
@@ -2080,24 +2670,51 @@ class _DashboardScreenState extends State<DashboardScreen>
                     child: const Text('COMPENSAR'),
                   )
                 : null,
+            'onTap': (canCompensate &&
+                    netCo2ToOffset > 0.01 &&
+                    !tripIndicatorsLoading &&
+                    !_isCo2OffsetLoading)
+                ? () => _showCompensationDialog(
+                      co2ToOffset: netCo2ToOffset,
+                      tripId: 'general_offset',
+                    )
+                : openHistory,
             'valueFontSize': 26.0,
           },
-          {
-            'title': 'CO₂ COMPENSADO',
-            'isLoading': _isCo2OffsetLoading,
-            'numericValue': _totalCo2Offset,
-            'fractionDigits': 2,
-            'suffix': ' kg',
-            'icon': Icons.shield_outlined,
-            'color': co2OffsetColor,
-            'action': null,
-            'valueFontSize': 18.0,
-          },
+          if (canCompensate)
+            {
+              'title': 'CO₂ COMPENSADO',
+              'isLoading': _isCo2OffsetLoading,
+              'numericValue': _totalCo2Offset,
+              'fractionDigits': 2,
+              'suffix': ' kg',
+              'icon': Icons.shield_outlined,
+              'color': co2OffsetColor,
+              'action': null,
+              'onTap': openTransactions,
+              'valueFontSize': 18.0,
+            }
+          else
+            {
+              'title': 'VIAGENS',
+              'isLoading': tripIndicatorsLoading,
+              'numericValue': tripCount.toDouble(),
+              'fractionDigits': 0,
+              'suffix': '',
+              'icon': Icons.route,
+              'color': kmColor,
+              'action': null,
+              'onTap': openHistory,
+              'valueFontSize': 18.0,
+            },
         ];
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: GridView.builder(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+          GridView.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               mainAxisSpacing: 12.0,
@@ -2115,6 +2732,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 icon: data['icon'],
                 accentColor: data['color'],
                 actionButton: data['action'],
+                onTap: data['onTap'] as VoidCallback?,
                 valueWidget: AnimatedDigitWidget(
                   value: data['numericValue'],
                   duration: const Duration(milliseconds: 800),
@@ -2129,8 +2747,276 @@ class _DashboardScreenState extends State<DashboardScreen>
               );
             },
           ).animate().fadeIn(delay: 200.ms),
+              if (!canCompensate)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.business_outlined,
+                          size: 16, color: Colors.cyanAccent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          pendingApproval > 0
+                              ? '$pendingApproval viagem(ns) aguardando a aprovação do gestor. Depois de aprovada, entra nos indicadores da empresa, que faz a compensação.'
+                              : 'Suas viagens aprovadas já entram nos indicadores da sua empresa. A compensação é feita pelo gestor, no Cockpit da Frota.',
+                          style: TextStyle(
+                              color: Colors.white.withAlpha(150),
+                              fontSize: 12.5,
+                              height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         );
       },
+    );
+  }
+
+  // ---- Indicadores da conta da empresa (frota inteira, só viagens aprovadas) ----
+
+  Future<void> _openCompanyOffset(CompanyTotals t) async {
+    final ok = await showFleetOffsetSheet(
+      context,
+      pendingKg: t.toOffsetKg,
+      periodLabel: 'total em aberto',
+    );
+    if (!mounted || !ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Compensação registrada. Os indicadores já foram atualizados.'),
+    ));
+  }
+
+  void _openFleetTrips({String status = 'all', String title = 'Viagens da frota'}) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => FleetTripsScreen(
+        initialRange: 'all',
+        initialStatus: status,
+        title: title,
+      ),
+    ));
+  }
+
+  Widget _buildCompanyIndicators(String uid) {
+    const Color kmColor = Colors.blueAccent;
+    const Color co2SavedColor = Colors.greenAccent;
+    const Color co2EmittedColor = Color(0xFFff4d4d);
+    final Color co2OffsetColor = Colors.tealAccent[400]!;
+    _companyTotalsStream ??= CompanyTotalsService.watch(uid);
+
+    return StreamBuilder<CompanyTotals>(
+      stream: _companyTotalsStream,
+      initialData: const CompanyTotals(),
+      builder: (context, snap) {
+        final t = snap.data ?? const CompanyTotals();
+        final loading = !t.loaded;
+        final open = t.toOffsetKg;
+        final bool canOffset = open > 0.01 && !loading;
+
+        final cards = <Map<String, dynamic>>[
+          {
+            'title': 'KM TOTAL',
+            'value': t.km,
+            'digits': 1,
+            'suffix': ' km',
+            'icon': Icons.drive_eta_outlined,
+            'color': kmColor,
+            'size': 18.0,
+            'onTap': () => _openFleetTrips(status: 'approved'),
+          },
+          {
+            'title': 'CO₂ SEQUESTRADO',
+            'value': t.co2SavedKg,
+            'digits': 2,
+            'suffix': ' kg',
+            'icon': Icons.eco,
+            'color': co2SavedColor,
+            'size': 18.0,
+            'onTap': () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => CompanyEsgDashboardScreen(
+                    companyId: uid,
+                    companyName:
+                        Provider.of<UserProvider>(context, listen: false)
+                                .userName ??
+                            '',
+                  ),
+                )),
+          },
+          {
+            'title': 'CO₂ A COMPENSAR',
+            'value': open,
+            'digits': 2,
+            'suffix': ' kg',
+            'icon': Icons.smoke_free,
+            'color': co2EmittedColor,
+            'size': 24.0,
+            'action': canOffset
+                ? TextButton(
+                    onPressed: () => _openCompanyOffset(t),
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: co2EmittedColor,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3),
+                      textStyle: const TextStyle(
+                          fontSize: 9, fontWeight: FontWeight.bold),
+                    ),
+                    child: const Text('COMPENSAR'),
+                  )
+                : null,
+            'onTap': canOffset
+                ? () => _openCompanyOffset(t)
+                : () => showOffsetsHistorySheet(context, totals: t),
+          },
+          {
+            'title': 'CO₂ COMPENSADO',
+            'value': t.offsetKg,
+            'digits': 2,
+            'suffix': ' kg',
+            'icon': Icons.shield_outlined,
+            'color': co2OffsetColor,
+            'size': 18.0,
+            'onTap': () => showOffsetsHistorySheet(
+                  context,
+                  totals: t,
+                  onOffset: canOffset ? () => _openCompanyOffset(t) : null,
+                ),
+          },
+        ];
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (t.pendingTrips > 0) ...[
+                _companyPendingBanner(t),
+                const SizedBox(height: 12),
+              ],
+              GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12.0,
+                  crossAxisSpacing: 12.0,
+                  childAspectRatio: 1.45,
+                ),
+                itemCount: cards.length,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemBuilder: (context, i) {
+                  final c = cards[i];
+                  return IndicatorCard(
+                    title: c['title'] as String,
+                    isLoading: loading,
+                    icon: c['icon'] as IconData,
+                    accentColor: c['color'] as Color,
+                    actionButton: c['action'] as Widget?,
+                    onTap: c['onTap'] as VoidCallback?,
+                    valueWidget: AnimatedDigitWidget(
+                      value: c['value'] as double,
+                      duration: const Duration(milliseconds: 800),
+                      fractionDigits: c['digits'] as int,
+                      suffix: c['suffix'] as String,
+                      textStyle: GoogleFonts.orbitron(
+                        color: c['color'] as Color,
+                        fontSize: c['size'] as double,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  );
+                },
+              ).animate().fadeIn(delay: 200.ms),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.groups_outlined,
+                      size: 16, color: Colors.cyanAccent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      loading
+                          ? 'Carregando os números da frota…'
+                          : '${t.trips} viagem(ns) aprovada(s) da frota, motoristas e gestor. Toque num card para ver o detalhe.',
+                      style: TextStyle(
+                          color: Colors.white.withAlpha(150),
+                          fontSize: 12.5,
+                          height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const FleetCockpitScreen())),
+                  icon: const Icon(Icons.dashboard_outlined, size: 18),
+                  label: const Text('Abrir Cockpit da Frota'),
+                  style:
+                      TextButton.styleFrom(foregroundColor: Colors.cyanAccent),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _companyPendingBanner(CompanyTotals t) {
+    final n = t.pendingTrips;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openFleetTrips(status: 'pending', title: 'Aprovar viagens'),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.amber.withAlpha(26),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.amber.withAlpha(150)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.fact_check_outlined, color: Colors.amber),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      n == 1
+                          ? '1 viagem aguardando sua aprovação'
+                          : '$n viagens aguardando sua aprovação',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${t.pendingKm.toStringAsFixed(1).replaceAll('.', ',')} km · ${t.pendingCo2Kg.toStringAsFixed(1).replaceAll('.', ',')} kg de CO₂. Depois de aprovadas, entram nos indicadores e podem ser compensadas.',
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 12, height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Colors.amber),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -2332,10 +3218,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                     )
                   : ElevatedButton.icon(
-                      onPressed: (tripProvider.selectedVehicle != null ||
-                              tripProvider.isTracking)
-                          ? _toggleTracking
-                          : null,
+                      onPressed: _toggleTracking,
                       icon: Icon(
                         tripProvider.isTracking
                             ? Icons.stop_circle_outlined
@@ -2357,7 +3240,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: tripProvider.isTracking
                             ? errorColor.withAlpha(230)
-                            : accentColor,
+                            : (tripProvider.selectedVehicle == null
+                                ? accentColor.withAlpha(150)
+                                : accentColor),
                         foregroundColor: tripProvider.isTracking
                             ? Colors.white
                             : Colors.black87,
@@ -2909,14 +3794,28 @@ class _DashboardScreenState extends State<DashboardScreen>
     Color subtleTextColor,
   ) {
     final tripProvider = context.watch<TripProvider>();
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('vehicles')
-          .where('userId', isEqualTo: userId)
-          .orderBy('createdAt', descending: true)
-          .snapshots(),
-      builder: (context, vehicleSnapshot) {
-        if (vehicleSnapshot.connectionState == ConnectionState.waiting) {
+    // Quando a viagem termina, atualiza quem está livre / em uso.
+    if (_wasTracking && !tripProvider.isTracking) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadFleetStatus());
+    }
+    _wasTracking = tripProvider.isTracking;
+    final stream = _vehiclesStream ??= VehicleAccessService.watch(userId);
+    return StreamBuilder<List<UsableVehicle>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Text(
+                'Não foi possível carregar os veículos. Verifique a conexão e tente de novo.',
+                style: TextStyle(color: Colors.orangeAccent),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 30.0),
@@ -2924,7 +3823,24 @@ class _DashboardScreenState extends State<DashboardScreen>
             ),
           );
         }
-        if (!vehicleSnapshot.hasData || vehicleSnapshot.data!.docs.isEmpty) {
+        final fleet = _fleetStatus;
+        int rank(UsableVehicle v) {
+          final st = fleet?.byId[v.id];
+          if (st != null && st.isMine) return 0; // atribuído a mim / minha viagem
+          if (st != null && st.isBlocked) return 4; // em uso / reservado por último
+          return v.isCompanyFleet ? 2 : 1; // meus veículos, depois a frota livre
+        }
+
+        final vehicles = [...snapshot.data!]
+          ..sort((a, b) {
+            final ra = rank(a);
+            final rb = rank(b);
+            if (ra != rb) return ra.compareTo(rb);
+            return a.displayName.compareTo(b.displayName);
+          });
+        final isCompanyDriver = fleet?.hasCompany ?? false;
+
+        if (vehicles.isEmpty) {
           return Card(
             elevation: 1,
             color: Colors.grey[850]!.withAlpha(153),
@@ -2946,7 +3862,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Nenhum veículo cadastrado.',
+                    isCompanyDriver
+                        ? 'Sua empresa ainda não cadastrou veículos na frota.\nPeça ao gestor para cadastrar e atribuir um veículo a você.'
+                        : 'Nenhum veículo disponível.\nCadastre o seu ou peça ao gestor da frota para cadastrar os da empresa.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white.withAlpha(153)),
                   ),
@@ -2973,153 +3891,99 @@ class _DashboardScreenState extends State<DashboardScreen>
           ).animate().fadeIn();
         }
 
-        final vehicleDocs = vehicleSnapshot.data!.docs;
-        final modelIds = vehicleDocs
-            .map(
-              (doc) =>
-                  (doc.data() as Map<String, dynamic>)['modelId'] as String?,
-            )
-            .where((id) => id != null)
-            .toList();
+        return ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: vehicles.length,
+          separatorBuilder: (context, index) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final v = vehicles[index];
+            final isSelected = v.id == tripProvider.selectedVehicle?.vehicleId;
+            final st = v.isCompanyFleet ? fleet?.byId[v.id] : null;
+            final blocked = st?.isBlocked ?? false;
 
-        if (modelIds.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Text(
-                'Veículos com cadastro antigo. Por favor, cadastre novamente.',
-                style: TextStyle(color: Colors.orangeAccent),
+            return Card(
+              margin: EdgeInsets.zero,
+              elevation: isSelected ? 6 : 2,
+              color: Colors.grey[850]!.withAlpha(blocked ? 70 : 153),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: isSelected ? primaryColor : Colors.grey.shade700,
+                  width: isSelected ? 2.0 : 0.8,
+                ),
               ),
-            ),
-          );
-        }
-
-        return FutureBuilder<QuerySnapshot>(
-          future: FirebaseFirestore.instance
-              .collection('vehicle_models')
-              .where(FieldPath.documentId, whereIn: modelIds)
-              .get(),
-          builder: (context, modelSnapshot) {
-            if (modelSnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
+              child: InkWell(
+                onTap: () {
+                  if (blocked) {
+                    _showBlockedSnack(st!.blockedMessage!);
+                    return;
+                  }
+                  context.read<TripProvider>().selectVehicleForTrip(
+                        SelectedVehicleInfo(
+                          vehicleId: v.id,
+                          vehicleType: v.type,
+                          displayName: v.displayName,
+                          licensePlate: v.plate.isEmpty ? null : v.plate,
+                          category: v.category,
+                        ),
+                      );
+                },
+                borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 30.0),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              );
-            }
-            if (!modelSnapshot.hasData) {
-              return const Center(
-                child: Text(
-                  'Não foi possível carregar os detalhes dos veículos.',
-                ),
-              );
-            }
-
-            final modelsDataMap = {
-              for (var doc in modelSnapshot.data!.docs)
-                doc.id: doc.data() as Map<String, dynamic>,
-            };
-
-            return ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: vehicleDocs.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final vehicleDoc = vehicleDocs[index];
-                final vehicleData = vehicleDoc.data() as Map<String, dynamic>;
-                final userVehicleId = vehicleDoc.id;
-                final modelId = vehicleData['modelId'] as String?;
-                final modelData = modelsDataMap[modelId];
-
-                if (modelData == null) {
-                  return ListTile(
-                    title: Text(
-                      'Erro: Modelo ID $modelId não encontrado.',
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  );
-                }
-
-                final vehicleType = vehicleTypeFromString(modelData['type']);
-                final displayName =
-                    '${modelData['make'] ?? '?'} ${modelData['model'] ?? '?'} (${modelData['year']})';
-                final isSelected =
-                    userVehicleId == tripProvider.selectedVehicle?.vehicleId;
-
-                return Card(
-                  margin: EdgeInsets.zero,
-                  elevation: isSelected ? 6 : 2,
-                  color: Colors.grey[850]!.withAlpha(153),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: isSelected ? primaryColor : Colors.grey.shade700,
-                      width: isSelected ? 2.0 : 0.8,
-                    ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12.0,
+                    vertical: 10.0,
                   ),
-                  child: InkWell(
-                    onTap: () =>
-                        context.read<TripProvider>().selectVehicleForTrip(
-                              SelectedVehicleInfo(
-                                vehicleId: userVehicleId,
-                                vehicleType: vehicleType,
-                                displayName: displayName,
-                                licensePlate:
-                                    vehicleData['licensePlate'] as String?,
-                                category: vehicleData['category'] as String?,
-                              ),
-                            ),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12.0,
-                        vertical: 10.0,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      v.type?.icon ?? Icons.help_outline,
+                      color: isSelected
+                          ? primaryColor
+                          : (v.type?.displayColor ?? Colors.white70),
+                      size: 28,
+                    ),
+                    title: Text(
+                      v.displayName,
+                      style: TextStyle(
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontSize: 15,
+                        color: Colors.white,
                       ),
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          vehicleType?.icon ?? Icons.help_outline,
-                          color: isSelected
-                              ? primaryColor
-                              : (vehicleType?.displayColor ?? Colors.white70),
-                          size: 28,
-                        ),
-                        title: Text(
-                          displayName,
-                          style: TextStyle(
-                            fontWeight:
-                                isSelected ? FontWeight.bold : FontWeight.w500,
-                            fontSize: 15,
-                            color: Colors.white,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${vehicleData['licensePlate'] ?? 'Sem placa'}\nTipo: ${vehicleType?.displayName ?? modelData['type'] ?? '?'}',
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${v.plate.isEmpty ? 'Sem placa' : v.plate}'
+                          '${v.isCompanyFleet ? ' · Frota da empresa' : ''}\n'
+                          'Tipo: ${v.type?.displayName ?? '?'}',
                           style: TextStyle(
                             color: subtleTextColor,
                             fontSize: 12.5,
                             height: 1.3,
                           ),
                         ),
-                        trailing: isSelected
-                            ? Icon(
-                                Icons.check_circle,
-                                color: primaryColor,
-                                size: 22,
-                              )
-                            : Icon(
-                                Icons.radio_button_unchecked,
-                                color: subtleTextColor.withAlpha(128),
-                                size: 20,
-                              ),
-                      ),
+                        if (st != null) _statusBadge(st),
+                      ],
                     ),
+                    trailing: isSelected
+                        ? Icon(
+                            Icons.check_circle,
+                            color: primaryColor,
+                            size: 22,
+                          )
+                        : Icon(
+                            Icons.radio_button_unchecked,
+                            color: subtleTextColor.withAlpha(128),
+                            size: 20,
+                          ),
                   ),
-                );
-              },
+                ),
+              ),
             );
           },
         );
@@ -3413,7 +4277,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       children: [
         _buildGpsTrackingTabContent(theme, subtleTextColor, primaryColor),
         const SizedBox(height: 24),
-        const SizedBox(height: 220, child: DigitalWalletCard()),
+        const DigitalWalletCard(),
         const SizedBox(height: 20),
         _buildIndicatorsSection(userId),
         const SizedBox(height: 16),
@@ -3552,6 +4416,18 @@ class _DashboardScreenState extends State<DashboardScreen>
                   ),
                 ),
                 const Divider(color: Colors.white24, height: 24),
+                InkWell(
+                  onTap: () => showDriverPrivacySheet(context),
+                  child: const Text(
+                    'Seus dados e a LGPD',
+                    style: TextStyle(
+                      color: Colors.cyanAccent,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.cyanAccent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 InkWell(
                   onTap: () => launchUrl(
                     Uri.parse('https://b2y-carbon-app.web.app/privacy.html'),
@@ -3798,4 +4674,28 @@ class _NavItem {
     required this.onPressed,
     this.isHighlight = false,
   });
+}
+
+
+/// Problema ao iniciar a viagem, já em linguagem de motorista.
+class _TripProblem {
+  final String title;
+  final String message;
+  final IconData icon;
+  final bool isError;
+
+  const _TripProblem({
+    required this.title,
+    required this.message,
+    required this.icon,
+    this.isError = true,
+  });
+}
+
+/// Resultado da consulta de distância: km, "cidade não encontrada" ou indisponível.
+class _RouteLookup {
+  final double? km;
+  final bool notFound;
+
+  const _RouteLookup({this.km, this.notFound = false});
 }

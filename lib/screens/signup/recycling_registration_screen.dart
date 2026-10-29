@@ -9,7 +9,6 @@
 // pedido vai pra fila de revisão humana no Admin — mesmo padrão já usado
 // pro PIX e pra escritura da área de mata.
 
-import 'package:carbon/screens/dashboard_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -71,7 +70,8 @@ class _RecyclingRegistrationScreenState
           .child('recycling_documents')
           .child(fileName);
       final bytes = await _documentFile!.readAsBytes();
-      final task = await ref.putData(bytes);
+      final task = await ref.putData(
+          bytes, SettableMetadata(contentType: 'image/jpeg'));
       final documentUrl = await task.ref.getDownloadURL();
 
       await FirebaseFirestore.instance
@@ -94,7 +94,7 @@ class _RecyclingRegistrationScreenState
             title: const Text('Enviado para análise',
                 style: TextStyle(color: Colors.white)),
             content: const Text(
-              'Seu registro de reciclagem foi enviado. Nossa equipe confirma o documento de destinação e libera o crédito em até alguns dias úteis.',
+              'Seu registro de reciclagem foi enviado. Nossa equipe confere o documento de destinação e atualiza o status do registro na sua lista.',
               style: TextStyle(color: Colors.white70),
             ),
             actions: [
@@ -106,6 +106,7 @@ class _RecyclingRegistrationScreenState
           ),
         );
       }
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -114,13 +115,6 @@ class _RecyclingRegistrationScreenState
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
-    }
-
-    if (mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-        (route) => false,
-      );
     }
   }
 

@@ -51,12 +51,28 @@ class _JourneySelectionScreenState extends State<JourneySelectionScreen> {
       'color': Colors.deepOrangeAccent[100]!,
     },
     {
+      'key': 'empresas_inventario',
+      'icon': Icons.fact_check_outlined,
+      'title': 'Empresa: Inventário e Compensação',
+      'description':
+          'Registre as emissões da empresa por escopo, anexe evidências, exporte o relatório e compense.',
+      'color': Colors.tealAccent[200]!,
+    },
+    {
       'key': 'obras_construcao',
       'icon': Icons.apartment_outlined,
       'title': 'Obras e Construção',
       'description':
           'Meça o carbono dos materiais pelas notas fiscais da obra e registre reduções.',
       'color': Colors.purpleAccent[100]!,
+    },
+    {
+      'key': 'viagens_aereas',
+      'icon': Icons.flight_takeoff_outlined,
+      'title': 'Voos e Viagens Aéreas',
+      'description':
+          'Leia o cartão de embarque, meça a emissão do voo e compense.',
+      'color': Colors.lightBlueAccent,
     },
     {
       'key': 'reciclagem',

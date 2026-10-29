@@ -9,8 +9,10 @@ import 'package:carbon/screens/company/company_esg_dashboard_screen.dart';
 import 'package:carbon/screens/company/deforestation_screen.dart';
 import 'package:carbon/screens/company/corporate_bulk_purchase_screen.dart';
 import 'package:carbon/screens/company/green_seal_status_screen.dart';
+import 'package:carbon/screens/company/incentives/incentives_hub_screen.dart';
 import 'package:carbon/screens/company/company_leaderboard_screen.dart';
 import 'package:carbon/screens/idle_session_screen.dart';
+import 'package:carbon/screens/registration_screen.dart';
 
 class FleetManagementScreen extends StatefulWidget {
   const FleetManagementScreen({super.key});
@@ -28,6 +30,10 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
   String? _scopeId;
   Map<String, String> _driverNamesById = {};
   List<String> _discoveryVehicleTypes = [];
+
+  // Veículos antigos não têm marca/modelo gravados: busca no catálogo uma vez.
+  final Map<String, String> _modelNames = {};
+  final Set<String> _modelLookups = {};
 
   @override
   void initState() {
@@ -78,6 +84,45 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoadingContext = false);
     }
+  }
+
+  Future<void> _resolveModelNames(Iterable<String> modelIds) async {
+    final missing = modelIds
+        .where((id) =>
+            id.isNotEmpty &&
+            !_modelNames.containsKey(id) &&
+            !_modelLookups.contains(id))
+        .toList();
+    if (missing.isEmpty) return;
+    _modelLookups.addAll(missing);
+    try {
+      for (var i = 0; i < missing.length; i += 30) {
+        final end = i + 30 > missing.length ? missing.length : i + 30;
+        final snap = await FirebaseFirestore.instance
+            .collection('vehicle_models')
+            .where(FieldPath.documentId, whereIn: missing.sublist(i, end))
+            .get();
+        for (final d in snap.docs) {
+          final m = d.data();
+          final name = '${m['make'] ?? ''} ${m['model'] ?? ''}'.trim();
+          if (name.isNotEmpty) _modelNames[d.id] = name;
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Sem catálogo: a tela usa o apelido ou "Veículo".
+    }
+  }
+
+  String _vehicleTitle(Map<String, dynamic> v) {
+    final make = (v['make'] ?? '').toString().trim();
+    final model = (v['model'] ?? '').toString().trim();
+    final joined = '$make $model'.trim();
+    if (joined.isNotEmpty) return joined;
+    final fromCatalog = _modelNames[(v['modelId'] ?? '').toString()];
+    if (fromCatalog != null) return fromCatalog;
+    final nick = (v['nickname'] ?? '').toString().trim();
+    return nick.isNotEmpty ? nick : 'Veículo';
   }
 
   Future<void> _deleteVehicle(String vehicleId, String ownerUserId) async {
@@ -180,6 +225,17 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButton: (_isCompanyView && _currentUser != null)
+          ? FloatingActionButton.extended(
+              backgroundColor: accentColor,
+              foregroundColor: Colors.black,
+              icon: const Icon(Icons.add),
+              label: const Text('Adicionar veículo'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RegistrationScreen()),
+              ),
+            )
+          : null,
       appBar: AppBar(
         title: Text(_isCompanyView ? 'Frota da Empresa' : 'Gestão de Frota',
             style: GoogleFonts.orbitron()),
@@ -217,6 +273,15 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
               onPressed: () {
                 Navigator.of(context).push(MaterialPageRoute(
                   builder: (ctx) => const GreenSealStatusScreen(),
+                ));
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.savings_outlined),
+              tooltip: 'Carbono e incentivos',
+              onPressed: () {
+                Navigator.of(context).push(MaterialPageRoute(
+                  builder: (ctx) => const IncentivesHubScreen(),
                 ));
               },
             ),
@@ -289,14 +354,32 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                           }
                           if (!snapshot.hasData ||
                               snapshot.data!.docs.isEmpty) {
-                            return const Center(
-                              child: Text('Nenhum veículo cadastrado.',
-                                  style: TextStyle(
-                                      color: Colors.white70, fontSize: 16)),
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                    _isCompanyView
+                                        ? 'Nenhum veículo cadastrado.\nToque em "Adicionar veículo" para cadastrar os veículos da empresa.'
+                                        : 'Nenhum veículo cadastrado.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 16)),
+                              ),
                             );
                           }
 
                           final vehicleDocs = snapshot.data!.docs;
+                          final needModels = vehicleDocs
+                              .map((d) => d.data() as Map<String, dynamic>)
+                              .where((v) =>
+                                  (v['make'] ?? '').toString().isEmpty &&
+                                  (v['model'] ?? '').toString().isEmpty)
+                              .map((v) => (v['modelId'] ?? '').toString())
+                              .toSet();
+                          if (needModels.isNotEmpty) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _resolveModelNames(needModels));
+                          }
 
                           return ListView.builder(
                             padding: const EdgeInsets.all(12.0),
@@ -315,8 +398,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                                   : null;
                               final licensePlate =
                                   vehicleData['licensePlate'] as String? ?? '';
-                              final displayName =
-                                  '${vehicleData['make'] ?? 'Marca'} ${vehicleData['model'] ?? 'Modelo'}';
+                              final displayName = _vehicleTitle(vehicleData);
                               final canOperate = !_isCompanyView ||
                                   ownerUserId == _currentUser.uid;
                               final isCaminhao =
@@ -368,6 +450,18 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                                                           .withAlpha(200),
                                                       fontSize: 13),
                                                 ),
+                                                if ((vehicleData['assignedDriverName'] ?? '')
+                                                    .toString()
+                                                    .isNotEmpty) ...[
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                      'Reservado para: ${vehicleData['assignedDriverName']}',
+                                                      style: const TextStyle(
+                                                          color: Colors.amberAccent,
+                                                          fontSize: 12.5,
+                                                          fontWeight:
+                                                              FontWeight.w600)),
+                                                ],
                                                 if (driverName != null) ...[
                                                   const SizedBox(height: 4),
                                                   Text('Motorista: $driverName',

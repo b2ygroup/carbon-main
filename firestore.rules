@@ -14,9 +14,20 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.admin == true;
     }
 
+    // companyId do usuário logado (motorista de uma empresa); vazio se não tiver.
+    function myCompanyId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('companyId', '');
+    }
+
     match /vehicle_models/{modelId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // Lista de marcas por categoria e combustível (gerada pelo script de catálogo).
+    match /vehicle_catalog_makes/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
 
     match /products/{productId} {
@@ -45,9 +56,17 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow write: if isOwner(userId);
-      allow create: if isSignedIn() && request.resource.data.companyId == request.auth.uid;
+      allow read: if isOwner(userId) || isAdmin()
+          || (isSignedIn() && resource.data.get('companyId', '') == request.auth.uid);
+      allow create: if isSignedIn()
+          && (isOwner(userId) || request.resource.data.companyId == request.auth.uid)
+          && request.resource.data.get('isAdmin', false) != true;
+      // Vínculo com a empresa e status do motorista só mudam pelo servidor
+      // (callable updateDriver) ou na criação pela empresa.
+      allow update: if isOwner(userId)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['isAdmin', 'companyId', 'driverActive', 'driverType', 'thirdPartyCompany', 'assignedVehicleId']);
+      allow delete: if isOwner(userId);
 
       match /transactions/{transactionId} {
         allow read: if isOwner(userId);
@@ -83,14 +102,39 @@ service cloud.firestore {
     }
 
     match /vehicles/{licensePlate} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.companyId == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.companyId == request.auth.uid
+          || (myCompanyId() != '' && resource.data.userId == myCompanyId()));
+      // companyId só pode ser o do próprio usuário ou o da empresa onde ele é motorista:
+      // ninguém consegue "plantar" um veículo na frota de outra empresa.
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid
+          && request.resource.data.get('companyId', '') in ['', request.auth.uid, myCompanyId()];
       allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Viagem em andamento (um documento por motorista). Só as Cloud Functions
+    // escrevem; o motorista e a empresa dele leem.
+    match /active_trips/{driverId} {
+      allow read: if isSignedIn() && (driverId == request.auth.uid || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Trilha de auditoria da frota (viagem encerrada pelo gestor etc.).
+    match /fleet_audit/{eventId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
     match /deforestation_records/{recordId} {
       allow read: if isSignedIn() && resource.data.companyId == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.companyId == request.auth.uid;
+    }
+
+    // Compras P2P aguardando aprovação: criadas e alteradas só pelas Cloud Functions;
+    // o admin lê a fila; comprador e vendedor leem só os próprios pedidos.
+    match /pending_p2p_purchases/{purchaseId} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow write: if false;
     }
 
     match /pix_purchase_requests/{requestId} {
@@ -105,7 +149,15 @@ service cloud.firestore {
     }
 
     match /carbon_offsets/{offsetId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Pedidos de apoio sobre incentivos: criados só pela Cloud Function
+    // (requestIncentiveSupport); a empresa lê os seus, o admin lê todos.
+    match /incentive_requests/{requestId} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.companyId == request.auth.uid);
       allow write: if false;
     }
 
@@ -122,6 +174,58 @@ service cloud.firestore {
     match /sell_orders/{orderId} {
       allow read: if isSignedIn();
       allow write: if false;
+    }
+
+    // Inventário de emissões declarado pela empresa (somente leitura no app).
+    match /emission_declarations/{declarationId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Inventário com trilha de auditoria: tudo é gravado pelas Cloud Functions
+    // (saveEmissionDeclaration, registerAuditDocument etc.). O app só lê.
+    match /audit_documents/{documentId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /audit_events/{eventId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /audit_chains/{companyId} {
+      allow read: if isSignedIn() && (companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /inventory_cycles/{cycleId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    // Controle de importação de planilhas e baixa de pagamentos Stripe: só o servidor.
+    match /inventory_imports/{importId} {
+      allow read, write: if false;
+    }
+    match /stripe_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // Notícias curadas (reserva caso o feed externo falhe): só o servidor lê.
+    match /news_items/{itemId} {
+      allow read, write: if false;
+    }
+
+    // Pedidos de compensação com crédito certificado: criados e atualizados só
+    // pelas Cloud Functions (requestCertifiedOffset, adminManageCertifiedOffset).
+    match /certified_offset_orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /recycling_registrations/{registrationId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'pending_review';
+      allow update, delete: if false;
     }
 
     // Registro de auditoria de cada tentativa de verificação por foto

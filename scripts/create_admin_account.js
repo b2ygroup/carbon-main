@@ -4,7 +4,10 @@ admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
 
 async function run() {
   const email = 'admin@carbon.com';
-  const password = 'B2yAdmin2026!Secure';
+  const password = process.env.ADMIN_NEW_PASSWORD;
+  if (!password || password.length < 12) {
+    throw new Error('Defina ADMIN_NEW_PASSWORD com no minimo 12 caracteres.');
+  }
 
   let user;
   try {
@@ -55,7 +58,6 @@ async function run() {
 
   console.log('\n=== Pronto ===');
   console.log(`E-mail: ${email}`);
-  console.log(`Senha: ${password}`);
 }
 
 run().catch((err) => {

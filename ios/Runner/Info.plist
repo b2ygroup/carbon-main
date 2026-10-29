@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>O Face ID confirma que é você para entrar no B2Y Carbon sem digitar a senha.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Este aplicativo precisa de acesso à câmera para tirar fotos da placa e do hodômetro.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -76,5 +78,16 @@
     <string>Este aplicativo precisa de acesso à localização, inclusive em segundo plano, para rastrear suas viagens.</string>
 	<key>NSMotionUsageDescription</key>
 <string>Usamos o sensor de movimento pra saber quando sua mão está parada, garantindo uma foto nítida da placa e do hodômetro.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.544109164765-0i3utuf88m81mah2loh41bulq9hra0ei</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

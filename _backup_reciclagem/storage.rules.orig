@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Cada usuário só pode enviar/ler as próprias fotos de verificação de
+    // viagem (placa, hodômetro inicial e final), na pasta com o próprio
+    // uid — o mesmo padrão de caminho que o app já usa pra montar a URL.
+    match /trip_verification_images/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if false;
+    }
+
+    // Download público do APK de teste (só leitura). Quem envia o arquivo é o
+    // script publish_apk.sh, com credencial de administrador, que ignora as regras.
+    match /downloads/{fileName} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Tudo mais fica negado por padrão (comportamento já existente, mas
+    // deixado explícito aqui pra clareza).
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

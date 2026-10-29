@@ -18,6 +18,7 @@ class _CompanyRankingEntry {
   final String companyName;
   final double totalCo2Kg;
   final int treesEquivalent;
+  final double treesExact;
   final bool hasGreenSeal;
 
   _CompanyRankingEntry({
@@ -25,6 +26,7 @@ class _CompanyRankingEntry {
     required this.companyName,
     required this.totalCo2Kg,
     required this.treesEquivalent,
+    required this.treesExact,
     required this.hasGreenSeal,
   });
 }
@@ -32,6 +34,13 @@ class _CompanyRankingEntry {
 class _GlobalDashboardScreenState extends State<GlobalDashboardScreen> {
   final NumberFormat _numberFormatter = NumberFormat("#,##0", "pt_BR");
   final NumberFormat _decimalFormatter = NumberFormat("#,##0.0", "pt_BR");
+
+  /// Árvores equivalentes: 2 casas abaixo de 1, 1 casa até 10, inteiro acima.
+  String _trees(double v) {
+    if (v >= 10) return _numberFormatter.format(v.round());
+    if (v >= 1) return _decimalFormatter.format(v);
+    return NumberFormat("#,##0.00", "pt_BR").format(v);
+  }
 
   static const Color goldColor = Color(0xFFFFD700);
   static const Color silverColor = Color(0xFFC0C0C0);
@@ -64,6 +73,9 @@ class _GlobalDashboardScreenState extends State<GlobalDashboardScreen> {
       double co2Saved = 0, distance = 0;
       for (final doc in tripsSnapshot.docs) {
         final data = doc.data();
+        if ((data['approvalStatus'] as String? ?? 'approved') != 'approved') {
+          continue;
+        }
         co2Saved += (data['co2SavedKg'] as num?)?.toDouble() ?? 0;
         distance += (data['distanceKm'] as num?)?.toDouble() ?? 0;
       }
@@ -145,6 +157,8 @@ class _GlobalDashboardScreenState extends State<GlobalDashboardScreen> {
           companyName: map['companyName'] as String? ?? 'Empresa',
           totalCo2Kg: (map['totalCo2Kg'] as num?)?.toDouble() ?? 0.0,
           treesEquivalent: (map['treesEquivalent'] as num?)?.toInt() ?? 0,
+          treesExact: (map['treesExact'] as num?)?.toDouble() ??
+              ((map['treesEquivalent'] as num?)?.toDouble() ?? 0),
           hasGreenSeal: map['hasGreenSeal'] as bool? ?? false,
         );
       }).toList();
@@ -338,7 +352,7 @@ class _GlobalDashboardScreenState extends State<GlobalDashboardScreen> {
                               ],
                             ),
                             Text(
-                                '${company.treesEquivalent} árvores equivalentes',
+                                '${_trees(company.treesExact)} árvores equivalentes',
                                 style: const TextStyle(
                                     color: Colors.white38, fontSize: 11)),
                           ],

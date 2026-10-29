@@ -1,6 +1,6 @@
 // functions/segments.js
 //
-// Segmentos de uso do usuário: vehicle (veículos/frota), construction (obras), forest (área de mata).
+// Segmentos de uso do usuário: vehicle (veículos/frota), construction (obras), forest (área de mata), flight (voos), recycling (reciclagem), inventory (inventário de emissões da empresa).
 // Guardados em users/{uid}.segments. Leitura e escrita passam por aqui para não depender das regras do Firestore.
 // Se a conta ainda não tem segmentos, deriva da escolha de jornada feita no cadastro
 // (users/{uid}.discoveryData.initialJourneySelection).
@@ -14,14 +14,17 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 
-const VALID_SEGMENTS = ["vehicle", "construction", "forest"];
+const VALID_SEGMENTS = ["vehicle", "construction", "forest", "flight", "recycling", "inventory"];
 
-// Jornadas do cadastro -> segmentos do app. "reciclagem" não tem módulo ainda.
+// Jornadas do cadastro -> segmentos do app.
 const JOURNEY_TO_SEGMENT = {
   dirigir_ganhar: "vehicle",
   empresas_frota: "vehicle",
   area_de_mata: "forest",
   obras_construcao: "construction",
+  viagens_aereas: "flight",
+  reciclagem: "recycling",
+  empresas_inventario: "inventory",
 };
 
 function segmentsFromJourneys(journeys) {
@@ -50,6 +53,17 @@ exports.getUserSegments = onCall({region: "southamerica-east1"}, async (request)
     [];
   if (stored.length > 0) {
     return {segments: stored};
+  }
+
+  // Motorista cadastrado por uma empresa (PF com companyId de outra conta):
+  // entra direto na jornada de veículos, sem passar pelo seletor de segmentos.
+  if (data.companyId && data.companyId !== request.auth.uid && data.accountType !== "PJ") {
+    await ref.set({
+      segments: ["vehicle"],
+      segmentsUpdatedAt: FieldValue.serverTimestamp(),
+      segmentsSource: "company_driver",
+    }, {merge: true});
+    return {segments: ["vehicle"]};
   }
 
   const discovery = data.discoveryData || {};

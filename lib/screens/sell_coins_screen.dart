@@ -84,14 +84,14 @@ class _SellCoinsScreenState extends State<SellCoinsScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text("Ordem de venda criada com sucesso!"),
+            content: Text("Oferta criada! Acompanhe em Meus pedidos P2P."),
             backgroundColor: Colors.green));
         Navigator.of(context).pop();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Erro ao criar ordem: ${e.toString()}"),
+            content: Text("Não foi possível criar a oferta: ${p2pErrorMessage(e)}"),
             backgroundColor: Colors.redAccent));
       }
     } finally {
@@ -115,15 +115,20 @@ class _SellCoinsScreenState extends State<SellCoinsScreen> {
               Card(
                 color: Colors.grey[850],
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0, vertical: 12.0),
+                  child: Row(
                     children: [
-                      Text("Seu Saldo Disponível para Venda",
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 8),
+                      const Icon(Icons.toll_outlined,
+                          color: Colors.amber, size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text("Disponível para venda",
+                            style: Theme.of(context).textTheme.bodyMedium),
+                      ),
                       if (_currentUser != null)
                         StreamBuilder<double>(
-                          // MUDANÇA: Ouve o saldo DISPONÍVEL, não o total.
+                          // Ouve o saldo DISPONÍVEL, não o total.
                           stream:
                               _walletService.getAvailableWalletBalanceStream(
                                   _currentUser.uid),
@@ -131,13 +136,13 @@ class _SellCoinsScreenState extends State<SellCoinsScreen> {
                             if (snapshot.connectionState ==
                                 ConnectionState.waiting) {
                               return const SpinKitFadingCircle(
-                                  color: Colors.amber, size: 24);
+                                  color: Colors.amber, size: 20);
                             }
                             _currentAvailableBalance = snapshot.data ?? 0.0;
                             return Text(
                               _coinFormatter.format(_currentAvailableBalance),
                               style: GoogleFonts.orbitron(
-                                  fontSize: 32,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.bold,
                                   color: Colors.amber),
                             );

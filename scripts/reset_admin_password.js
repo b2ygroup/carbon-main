@@ -1,31 +1,25 @@
-
 const admin = require('firebase-admin');
-
 const serviceAccount = require('./serviceAccountKey.json');
 
 admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
 
-// Troque o texto abaixo pela senha nova que você quiser usar.
+const EMAIL = process.env.ADMIN_EMAIL || 'admin@carbon.com';
+const NOVA_SENHA = process.env.ADMIN_NEW_PASSWORD;
 
-const NOVA_SENHA = 'Lionrisingkill1';
+if (!NOVA_SENHA || NOVA_SENHA.length < 12) {
+  console.error('Defina ADMIN_NEW_PASSWORD com no minimo 12 caracteres.');
+  process.exit(1);
+}
 
-const ADMIN_UID = 'x1gp0Mb3w3QZSqVR5wT1OG4IwTc2';
-
-admin.auth().updateUser(ADMIN_UID, { password: NOVA_SENHA })
-
-  .then(() => {
-
-    console.log('Senha atualizada com sucesso.');
-
+admin
+  .auth()
+  .getUserByEmail(EMAIL)
+  .then((user) => admin.auth().updateUser(user.uid, { password: NOVA_SENHA, disabled: false }))
+  .then((user) => {
+    console.log(`Senha atualizada para ${EMAIL} (uid: ${user.uid}).`);
     process.exit(0);
-
   })
-
   .catch((err) => {
-
-    console.error('Erro:', err);
-
+    console.error('Erro:', err.code || err.message);
     process.exit(1);
-
   });
-

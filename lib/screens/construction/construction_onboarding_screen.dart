@@ -1,5 +1,7 @@
 // lib/screens/construction/construction_onboarding_screen.dart
 import 'package:carbon/services/construction_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
@@ -52,6 +54,38 @@ class _ConstructionOnboardingScreenState
   };
 
   int get _totalPages => _pages.length + 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillFromAccount();
+  }
+
+  /// Conta empresarial (PJ): reaproveita razão social e CNPJ do cadastro,
+  /// para a construtora não digitar duas vezes.
+  Future<void> _prefillFromAccount() async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+      final snap =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final data = snap.data();
+      if (data == null || data['accountType'] != 'PJ' || !mounted) return;
+      final name = (data['fullName'] ?? '').toString().trim();
+      final cnpj = (data['cnpj'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '');
+      if (_razaoCtrl.text.isEmpty && name.isNotEmpty) {
+        _razaoCtrl.text = name;
+      }
+      if (_cnpjCtrl.text.isEmpty && cnpj.length == 14) {
+        _cnpjCtrl.value = _cnpjMask.formatEditUpdate(
+          TextEditingValue.empty,
+          TextEditingValue(text: cnpj),
+        );
+      }
+    } catch (e) {
+      debugPrint('Não foi possível preencher com os dados da conta: $e');
+    }
+  }
 
   @override
   void dispose() {

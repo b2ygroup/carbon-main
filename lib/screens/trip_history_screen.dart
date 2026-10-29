@@ -37,6 +37,40 @@ class TripHistoryScreen extends StatelessWidget {
     );
   }
 
+  Widget _approvalBanner(Color c, IconData icon, String title, String body) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: c.withAlpha(26),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.withAlpha(120)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: c, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold)),
+                Text(body,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -112,6 +146,11 @@ class TripHistoryScreen extends StatelessWidget {
                   vehicleTypeFromString(vehicleTypeStr);
               final String calculationMethod =
                   tripData['calculationMethod'] ?? 'gps';
+              // Viagem de motorista de empresa: o gestor aprova antes de contar.
+              final String approval =
+                  (tripData['approvalStatus'] as String?) ?? 'approved';
+              final String reviewNote =
+                  (tripData['reviewNote'] as String?) ?? '';
 
               final String formattedDate = startTime != null
                   ? DateFormat('dd/MM/yy').format(startTime)
@@ -172,6 +211,20 @@ class TripHistoryScreen extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                         ),
+                      if (approval == 'pending')
+                        _approvalBanner(
+                            Colors.amber,
+                            Icons.hourglass_top,
+                            'Aguardando aprovação da empresa',
+                            'O gestor está conferindo placa, hodômetro e itinerário.'),
+                      if (approval == 'rejected')
+                        _approvalBanner(
+                            Colors.redAccent,
+                            Icons.block,
+                            'Viagem recusada pela empresa',
+                            reviewNote.isEmpty
+                                ? 'Fale com o gestor da frota.'
+                                : 'Motivo: $reviewNote'),
                       Divider(height: 16, color: Colors.grey[700]),
 
                       // Detalhes em linhas separadas
@@ -179,8 +232,13 @@ class TripHistoryScreen extends StatelessWidget {
                           '${distanceKm.toStringAsFixed(1)} km', accentColor),
                       _buildDetailRow(Icons.eco, "CO₂ Salvo",
                           '${co2SavedKg.toStringAsFixed(2)} kg', co2Color),
-                      _buildDetailRow(Icons.toll, "Créditos",
-                          creditsEarned.toStringAsFixed(4), creditsColor),
+                      _buildDetailRow(
+                          Icons.toll,
+                          "Créditos",
+                          approval == 'pending'
+                              ? 'após a aprovação'
+                              : creditsEarned.toStringAsFixed(4),
+                          creditsColor),
                     ],
                   ),
                 ),

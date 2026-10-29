@@ -28,14 +28,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       'icon': Icons.camera_alt_outlined,
       'title': 'Fotografe a Placa pra Iniciar',
       'description':
-          'Ao começar uma viagem, você fotografa a placa do veículo. Isso garante que cada corrida seja rastreada certinho, pro veículo certo — sem espaço pra fraude.',
+          'Ao começar uma viagem, você fotografa a placa do veículo. Isso ajuda a rastrear cada corrida no veículo certo e reduz o risco de fraude.',
       'color': Colors.lightBlueAccent[400]!,
     },
     {
       'icon': Icons.speed,
-      'title': 'Hodômetro Dá Lastro à Viagem',
+      'title': 'Hodômetro Valida a Viagem',
       'description':
-          'Fotografamos o hodômetro no início e no fim. É essa evidência real de distância que sustenta todo cálculo de CO2 e todo crédito gerado — nada é estimado no escuro.',
+          'Fotografamos o hodômetro no início e no fim. É essa evidência de distância que sustenta o cálculo de CO2 e os créditos de uso gerados na plataforma. Os fatores de emissão seguem em validação técnica.',
       'color': Colors.tealAccent[400]!,
     },
     {

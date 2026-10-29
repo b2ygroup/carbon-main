@@ -1,8 +1,10 @@
 // lib/providers/trip_provider.dart
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:carbon/models/vehicle_type_enum.dart';
 import 'package:carbon/services/gamification_service.dart';
+import 'package:carbon/services/pending_trip_queue.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -36,17 +38,28 @@ class TripFinalizationResult {
   final double creditsEarned;
   final bool isEmission;
 
+  /// 'pending' quando o motorista é de uma empresa e o gestor ainda precisa
+  /// conferir e aprovar a viagem; 'approved' nos demais casos.
+  final String approvalStatus;
+
+  bool get isPendingApproval => approvalStatus == 'pending';
+
   TripFinalizationResult({
     this.co2EmittedKg = 0.0,
     this.co2SavedKg = 0.0,
     this.creditsEarned = 0.0,
     this.isEmission = false,
+    this.approvalStatus = 'approved',
   });
 }
 
 class TripProvider with ChangeNotifier {
   final GamificationService _gamificationService = GamificationService();
-  final User? _currentUser = FirebaseAuth.instance.currentUser;
+  // Sempre o usuário logado AGORA. O provider é criado no início do app, antes
+  // do login; guardar o usuário na criação deixava a viagem "sem usuário" no
+  // primeiro login e atribuía emblemas ao motorista anterior quando duas
+  // pessoas se revezavam no mesmo celular.
+  User? get _currentUser => FirebaseAuth.instance.currentUser;
 
   // Estado da UI e Processamento
   bool _isLoadingGpsSave = false;
@@ -66,6 +79,13 @@ class TripProvider with ChangeNotifier {
   // poucos segundos, sem exigir que o usuário reinicie nada.
   bool _gpsSignalLost = false;
   Timer? _gpsRecoveryTimer;
+
+  // Viagem ao vivo (visível ao gestor da frota)
+  String? _clientTripId;
+  bool _activeTripRegistered = false;
+  Timer? _pingTimer;
+  double? _startLat;
+  double? _startLng;
 
   // Dados do Veículo
   SelectedVehicleInfo? _selectedVehicle;
@@ -117,6 +137,17 @@ class TripProvider with ChangeNotifier {
     _gpsSignalLost = false;
     _gpsRecoveryTimer?.cancel();
     _gpsRecoveryTimer = null;
+
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    if (_activeTripRegistered) {
+      // Viagem descartada/cancelada: tira da lista "em rota" do gestor.
+      _activeTripRegistered = false;
+      unawaited(_cancelActiveTripQuietly());
+    }
+    _clientTripId = null;
+    _startLat = null;
+    _startLng = null;
 
     _selectedVehicle = null;
 
@@ -242,6 +273,7 @@ class TripProvider with ChangeNotifier {
   /// Inicia o processo de monitoramento da viagem.
   Future<void> startTracking({
     required Future<Map<String, dynamic>?> captureStartImages,
+    String origin = '',
   }) async {
     if (_currentUser == null) throw Exception('Usuário não autenticado.');
     if (_selectedVehicle == null) {
@@ -282,6 +314,31 @@ class TripProvider with ChangeNotifier {
       );
     }
 
+    // Identificador da viagem: permite reenviar sem duplicar (rede ruim).
+    _clientTripId =
+        '${DateTime.now().microsecondsSinceEpoch}${math.Random().nextInt(1 << 20)}';
+
+    // Posição de largada (rápida; se não vier em 8 s, segue sem ela).
+    double? lat;
+    double? lng;
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+        timeLimit: const Duration(seconds: 8),
+      );
+      lat = pos.latitude;
+      lng = pos.longitude;
+    } catch (e) {
+      debugPrint('Não foi possível obter a posição de largada: $e');
+    }
+    _startLat = lat;
+    _startLng = lng;
+
+    // Avisa o servidor que a viagem começou. Recusas de regra (motorista
+    // desativado, veículo em uso por outro motorista, placa) bloqueiam aqui;
+    // falta de sinal NÃO bloqueia — a viagem segue e é enviada no final.
+    await _registerActiveTrip(origin: origin);
+
     _isTracking = true;
     _gpsSignalLost = false;
     _accumulatedDistanceMeters = 0.0;
@@ -292,6 +349,88 @@ class TripProvider with ChangeNotifier {
     notifyListeners();
 
     _startPositionStream();
+    _startPingTimer();
+  }
+
+  Future<void> _registerActiveTrip({required String origin}) async {
+    try {
+      await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('startTrip')
+          .call<Map<String, dynamic>>({
+        'vehicleId': _selectedVehicle!.vehicleId,
+        'recognizedPlateText': _recognizedPlateText,
+        'recognizedOdometerStartText': _recognizedOdometerStartText,
+        'plateImageURL': _plateImageURL,
+        'odometerStartImageURL': _odometerStartImageURL,
+        'origin': origin.trim(),
+        'lat': _startLat,
+        'lng': _startLng,
+        'clientTripId': _clientTripId,
+      });
+      _activeTripRegistered = true;
+    } on FirebaseFunctionsException catch (e) {
+      const blocking = {
+        'permission-denied',
+        'failed-precondition',
+        'not-found',
+        'unauthenticated',
+        'invalid-argument',
+      };
+      if (blocking.contains(e.code)) {
+        throw Exception(e.message ?? 'Não foi possível iniciar a viagem.');
+      }
+      debugPrint('startTrip sem conexão (${e.code}); segue offline.');
+    } catch (e) {
+      debugPrint('startTrip falhou, segue offline: $e');
+    }
+  }
+
+  void _startPingTimer() {
+    _pingTimer?.cancel();
+    _pingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      unawaited(_pingActiveTrip());
+    });
+  }
+
+  Future<void> _pingActiveTrip() async {
+    if (!_isTracking || !_activeTripRegistered) return;
+    try {
+      await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('pingTrip')
+          .call<Map<String, dynamic>>({
+        'lat': _lastPosition?.latitude,
+        'lng': _lastPosition?.longitude,
+        'distanceKm': _currentDistanceKm,
+      });
+    } catch (e) {
+      debugPrint('pingTrip ignorado (sem sinal?): $e');
+    }
+  }
+
+  Future<void> _cancelActiveTripQuietly() async {
+    try {
+      await FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+          .httpsCallable('cancelTrip')
+          .call<Map<String, dynamic>>({});
+    } catch (e) {
+      debugPrint('cancelTrip ignorado: $e');
+    }
+  }
+
+  /// Reduz o trajeto para no máximo [max] pontos (primeiro e último ficam).
+  List<List<double>> _compactRoute({int max = 300}) {
+    final pts = _routePoints;
+    if (pts.isEmpty) return <List<double>>[];
+    if (pts.length <= max) {
+      return pts.map((p) => <double>[p.latitude, p.longitude]).toList();
+    }
+    final step = (pts.length - 1) / (max - 1);
+    final out = <List<double>>[];
+    for (var i = 0; i < max; i++) {
+      final p = pts[(i * step).round()];
+      out.add(<double>[p.latitude, p.longitude]);
+    }
+    return out;
   }
 
   /// Para o monitoramento e finaliza a viagem — o cálculo de CO2 e o
@@ -304,9 +443,12 @@ class TripProvider with ChangeNotifier {
     required String destination,
     required String endCity,
     required Future<Map<String, String?>?> captureEndImage,
+    double? endLat,
+    double? endLng,
   }) async {
+    final user = _currentUser;
     if (!_isTracking ||
-        _currentUser == null ||
+        user == null ||
         _selectedVehicle == null ||
         _tripStartTime == null) {
       throw Exception('Condições inválidas para parar a viagem.');
@@ -318,6 +460,8 @@ class TripProvider with ChangeNotifier {
     // combinação que pode gerar instabilidade em aparelho físico.
     _gpsRecoveryTimer?.cancel();
     _gpsRecoveryTimer = null;
+    _pingTimer?.cancel();
+    _pingTimer = null;
     await _positionStreamSubscription?.cancel();
     _positionStreamSubscription = null;
 
@@ -345,14 +489,13 @@ class TripProvider with ChangeNotifier {
                 ? destination.trim()
                 : 'Destino desconhecido');
 
-      final callable = FirebaseFunctions.instanceFor(
-        region: 'southamerica-east1',
-      ).httpsCallable('finalizeTrip');
-      final response = await callable.call<Map<String, dynamic>>({
+      final payload = <String, dynamic>{
         'vehicleId': _selectedVehicle!.vehicleId,
         'distanceKm': finalDistanceKm,
-        'startTime': _tripStartTime!.toIso8601String(),
-        'endTime': tripEndTime.toIso8601String(),
+        // Sempre em UTC (com "Z"): sem fuso, o servidor lia a hora local como
+        // UTC e marcava toda viagem com "horário difere 180 min".
+        'startTime': _tripStartTime!.toUtc().toIso8601String(),
+        'endTime': tripEndTime.toUtc().toIso8601String(),
         'origin': origin.trim().isNotEmpty
             ? origin.trim()
             : 'Origem desconhecida',
@@ -363,14 +506,42 @@ class TripProvider with ChangeNotifier {
         'recognizedPlateText': _recognizedPlateText,
         'recognizedOdometerStartText': _recognizedOdometerStartText,
         'recognizedOdometerEndText': _recognizedOdometerEndText,
-      });
+        'clientTripId': _clientTripId,
+        'startLat': _startLat,
+        'startLng': _startLng,
+        'endLat': endLat,
+        'endLng': endLng,
+        'routePoints': _compactRoute(),
+      };
+
+      final callable = FirebaseFunctions.instanceFor(
+        region: 'southamerica-east1',
+      ).httpsCallable('finalizeTrip');
+      final HttpsCallableResult<Map<String, dynamic>> response;
+      try {
+        response = await callable.call<Map<String, dynamic>>(payload);
+      } catch (e) {
+        if (PendingTripQueue.isRetryable(e)) {
+          // Sem sinal: guarda no celular e envia sozinho quando a conexão voltar.
+          await PendingTripQueue.add(user.uid, payload);
+          _activeTripRegistered = false;
+          return {'queued': true};
+        }
+        rethrow;
+      }
+      _activeTripRegistered = false; // o servidor já tirou da lista "em rota"
 
       final data = response.data;
       final results = TripFinalizationResult(
         co2EmittedKg: (data['co2EmittedKg'] as num?)?.toDouble() ?? 0.0,
         co2SavedKg: (data['co2SavedKg'] as num?)?.toDouble() ?? 0.0,
         creditsEarned: (data['creditsEarned'] as num?)?.toDouble() ?? 0.0,
-        isEmission: (data['isEmission'] as bool?) ?? true,
+        // Servidor antigo não mandava isEmission: deduz pelos números, para o
+        // elétrico (emissão 0, CO₂ evitado > 0) não aparecer como emissão.
+        isEmission: (data['isEmission'] as bool?) ??
+            (((data['co2EmittedKg'] as num?) ?? 0) > 0 ||
+                !(((data['co2SavedKg'] as num?) ?? 0) > 0)),
+        approvalStatus: (data['approvalStatus'] as String?) ?? 'approved',
       );
 
       if (!context.mounted) {
@@ -378,7 +549,7 @@ class TripProvider with ChangeNotifier {
       }
 
       final newBadges = await _gamificationService.checkAndAwardBadges(
-        _currentUser.uid,
+        user.uid,
       );
       for (var badgeName in newBadges) {
         if (!context.mounted) break;
@@ -423,6 +594,7 @@ class TripProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _pingTimer?.cancel();
     _gpsRecoveryTimer?.cancel();
     _positionStreamSubscription?.cancel();
     super.dispose();

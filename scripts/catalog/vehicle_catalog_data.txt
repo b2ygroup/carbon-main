@@ -1,0 +1,729 @@
+# Catálogo B2Y de veículos (curado; NÃO é a tabela FIPE oficial). Anos = janela aproximada de produção/venda no Brasil.
+# Formato:  Modelo | porte | anoInicial-anoFinal | código
+# Carro: porte S pequeno, M médio, L grande, U SUV, P picape/utilitário.  Códigos: F flex (antes de 2003: gasolina+álcool), Fg flex+GNV,
+#        G gasolina, Gg gasolina+GNV, D diesel, E elétrico, H híbrido.
+# Moto: porte ignorado (cilindrada vem do nome).  Códigos: G gasolina, F flex, E elétrica.
+# Caminhão: T leve, H pesado. Ônibus: U urbano, R rodoviário. Barco/Avião: ver blocos.
+@Carro
+## Volkswagen
+Gol | S | 1994-2023 | Fg
+Voyage | S | 2008-2023 | Fg
+Fox | S | 2003-2021 | Fg
+CrossFox | S | 2005-2019 | Fg
+SpaceFox | M | 2006-2018 | Fg
+Up! | S | 2014-2021 | F
+Polo | S | 2002-2025 | F
+Virtus | M | 2018-2025 | F
+Nivus | U | 2020-2025 | F
+T-Cross | U | 2019-2025 | F
+Taos | U | 2021-2025 | G
+Tiguan | U | 2009-2025 | G
+Jetta | M | 2006-2018 | F
+Jetta GLI | M | 2018-2024 | G
+Golf | M | 1996-2016 | F
+Golf GTI | M | 2010-2022 | G
+Passat | M | 1995-2015 | G
+Bora | M | 1999-2012 | G
+Santana | M | 1990-2006 | F
+Parati | S | 1990-2012 | Fg
+Saveiro | S | 1990-2025 | Fg
+Kombi | M | 1990-2013 | F
+Fusca | S | 1990-1996 | F
+Amarok | P | 2011-2025 | D
+Touareg | U | 2005-2018 | G
+## Fiat
+Uno | S | 1990-2021 | Fg
+Mobi | S | 2016-2025 | F
+Argo | S | 2017-2025 | F
+Cronos | M | 2018-2025 | F
+Palio | S | 1996-2017 | Fg
+Siena | M | 1997-2016 | Fg
+Grand Siena | M | 2012-2021 | F
+Strada | M | 1999-2025 | Fg
+Toro | P | 2016-2025 | F
+Toro Diesel | P | 2016-2025 | D
+Fiorino | M | 1990-2022 | Fg
+Doblò | M | 2001-2022 | F
+Idea | M | 2005-2016 | F
+Punto | S | 2007-2017 | F
+Linea | M | 2008-2016 | F
+Bravo | M | 2010-2016 | F
+Stilo | M | 2003-2011 | F
+Pulse | U | 2022-2025 | F
+Fastback | U | 2023-2025 | F
+Fiat 500 | S | 2009-2020 | F
+500e | S | 2022-2025 | E
+Marea | M | 1998-2007 | G
+Tempra | M | 1991-1999 | F
+Freemont | U | 2011-2016 | G
+Titano | P | 2024-2025 | D
+## Chevrolet
+Onix | S | 2012-2025 | F
+Onix Plus | M | 2019-2025 | F
+Prisma | M | 2006-2019 | Fg
+Celta | S | 2000-2015 | Fg
+Classic | S | 2003-2016 | Fg
+Corsa | S | 1994-2012 | Fg
+Corsa Sedan | S | 1995-2012 | Fg
+Agile | S | 2009-2014 | F
+Cobalt | M | 2011-2019 | F
+Spin | M | 2012-2025 | F
+Montana | M | 2003-2025 | F
+Tracker | U | 2013-2025 | F
+Equinox | U | 2018-2025 | G
+Cruze | M | 2011-2023 | F
+Cruze Sport6 | M | 2017-2022 | F
+Sonic | S | 2012-2014 | F
+Meriva | M | 2002-2012 | F
+Zafira | M | 2001-2012 | F
+Vectra | M | 1993-2011 | F
+Astra | M | 1995-2011 | F
+Kadett | S | 1990-1998 | F
+Monza | M | 1990-1996 | F
+Chevette | S | 1990-1993 | F
+Opala | L | 1990-1992 | F
+Omega | L | 1992-1998 | G
+S10 | P | 1995-2025 | D
+S10 Flex | P | 1995-2018 | F
+Blazer | U | 1995-2011 | D
+Captiva | U | 2008-2017 | G
+TrailBlazer | U | 2013-2025 | D
+Bolt EUV | U | 2023-2025 | E
+Bolt EV | S | 2023-2025 | E
+Camaro | L | 2012-2025 | G
+Joy | S | 2021-2023 | F
+Joy Plus | M | 2020-2023 | F
+## Ford
+Ka | S | 1997-2021 | F
+Ka Sedan | M | 2015-2021 | F
+Fiesta | S | 1996-2019 | Fg
+Focus | M | 2000-2019 | F
+Fusion | M | 2008-2019 | G
+Fusion Hybrid | M | 2013-2019 | H
+EcoSport | U | 2003-2022 | F
+Escort | M | 1990-2003 | F
+Courier | S | 1998-2013 | F
+Edge | U | 2009-2022 | G
+Ranger | P | 1995-2025 | D
+Ranger Flex | P | 1995-2012 | F
+Maverick Hybrid | U | 2022-2025 | H
+Maverick | U | 2022-2025 | G
+Territory | U | 2021-2025 | G
+Bronco Sport | U | 2021-2025 | G
+Mustang | L | 1995-2025 | G
+Mustang Mach-E | U | 2022-2025 | E
+F-250 | P | 1998-2012 | D
+F-1000 | P | 1990-1998 | D
+## Toyota
+Corolla | M | 1995-2008 | G
+Corolla Flex | M | 2009-2025 | F
+Corolla Hybrid | M | 2020-2025 | H
+Corolla Cross | U | 2021-2025 | F
+Corolla Cross Hybrid | U | 2022-2025 | H
+Etios | S | 2012-2021 | F
+Etios Sedan | M | 2012-2021 | F
+Yaris Hatch | S | 2018-2025 | F
+Yaris Sedan | M | 2018-2025 | F
+Hilux | P | 2005-2025 | D
+Hilux SW4 | U | 2005-2025 | D
+RAV4 | U | 2013-2025 | G
+RAV4 Hybrid | U | 2019-2025 | H
+Prius | M | 2016-2022 | H
+Camry | L | 2018-2024 | H
+Fielder | M | 2003-2008 | F
+Bandeirante | P | 1990-2001 | D
+Land Cruiser Prado | U | 2010-2025 | D
+## Honda
+Civic | M | 1996-2005 | G
+Civic Flex | M | 2006-2025 | F
+Civic Si | M | 2007-2016 | G
+Civic Type R | M | 2018-2025 | G
+Civic e:HEV | M | 2025-2025 | H
+Fit | S | 2003-2020 | F
+City | M | 2009-2025 | F
+City Hatchback | S | 2021-2025 | F
+HR-V | U | 2015-2025 | F
+HR-V e:HEV | U | 2025-2025 | H
+WR-V | U | 2017-2023 | F
+CR-V | U | 2007-2025 | G
+ZR-V | U | 2023-2025 | G
+Accord | L | 1996-2020 | G
+## Hyundai
+HB20 | S | 2012-2025 | F
+HB20S | M | 2013-2025 | F
+HB20X | S | 2013-2022 | F
+Creta | U | 2017-2025 | F
+ix35 | U | 2010-2020 | F
+Tucson | U | 2005-2010 | G
+Tucson Flex | U | 2011-2022 | F
+Santa Fe | U | 2007-2025 | G
+Azera | L | 2011-2018 | G
+Elantra | M | 2011-2016 | G
+i30 | M | 2009-2018 | G
+Veloster | M | 2012-2014 | G
+Kona | U | 2020-2025 | E
+Ioniq | M | 2017-2020 | H
+Ioniq 5 | U | 2023-2025 | E
+## Renault
+Sandero | S | 2008-2025 | F
+Logan | M | 2008-2025 | F
+Duster | U | 2011-2025 | F
+Duster Oroch | M | 2015-2025 | F
+Kwid | S | 2018-2025 | F
+Kwid E-Tech | S | 2023-2025 | E
+Captur | U | 2017-2025 | F
+Kardian | U | 2024-2025 | F
+Clio | S | 1999-2016 | F
+Megane | M | 1999-2012 | F
+Scénic | M | 1999-2012 | F
+Fluence | M | 2011-2017 | F
+Kangoo | M | 1999-2022 | F
+Zoe | S | 2019-2023 | E
+## Nissan
+March | S | 2011-2020 | F
+Versa | M | 2011-2025 | F
+Kicks | U | 2016-2025 | F
+Sentra | M | 2007-2025 | F
+Livina | M | 2009-2018 | F
+Tiida | M | 2008-2013 | F
+Frontier | P | 2008-2025 | D
+Leaf | S | 2019-2023 | E
+X-Trail | U | 2015-2020 | G
+Altima | L | 2008-2012 | G
+## Jeep
+Renegade | U | 2015-2025 | F
+Renegade Diesel | U | 2015-2021 | D
+Compass | U | 2016-2025 | F
+Compass Diesel | U | 2016-2025 | D
+Compass 4xe | U | 2022-2025 | H
+Commander | U | 2022-2025 | F
+Commander Diesel | U | 2022-2025 | D
+Wrangler | U | 2012-2025 | G
+Grand Cherokee | U | 2011-2025 | G
+Cherokee | U | 2014-2018 | G
+Avenger | U | 2024-2025 | F
+## Citroën
+C3 | S | 2003-2025 | F
+C3 Aircross | U | 2015-2025 | F
+C4 Cactus | U | 2018-2022 | F
+C4 Lounge | M | 2014-2019 | F
+C4 Pallas | M | 2007-2013 | F
+Xsara Picasso | M | 2001-2012 | F
+C5 | L | 2005-2012 | G
+ë-C3 | S | 2024-2025 | E
+Basalt | U | 2024-2025 | F
+## Peugeot
+208 | S | 2013-2025 | F
+2008 | U | 2015-2025 | F
+207 | S | 2008-2014 | F
+206 | S | 1999-2010 | F
+307 | M | 2002-2012 | F
+308 | M | 2012-2017 | F
+408 | M | 2011-2020 | F
+3008 | U | 2010-2025 | G
+5008 | U | 2018-2025 | G
+Partner | M | 2000-2022 | F
+## Mitsubishi
+Lancer | M | 2008-2019 | G
+ASX | U | 2011-2022 | G
+Outlander | U | 2009-2025 | G
+Pajero Sport | U | 2008-2025 | D
+Pajero TR4 | U | 2007-2015 | F
+Pajero Full | U | 2000-2020 | D
+L200 Triton | P | 2005-2025 | D
+Eclipse Cross | U | 2019-2025 | G
+## Kia
+Picanto | S | 2008-2020 | F
+Cerato | M | 2009-2025 | G
+Sportage | U | 2005-2025 | G
+Sorento | U | 2010-2025 | G
+Soul | S | 2009-2019 | G
+Stonic | U | 2021-2025 | F
+Seltos | U | 2021-2025 | G
+Niro | U | 2018-2025 | H
+EV6 | U | 2022-2025 | E
+Carnival | L | 2008-2025 | G
+## BMW
+Série 1 | S | 2005-2025 | G
+Série 3 | M | 1995-2025 | G
+Série 5 | L | 1995-2025 | G
+Série 7 | L | 1995-2025 | G
+X1 | U | 2010-2025 | G
+X2 | U | 2019-2025 | G
+X3 | U | 2011-2025 | G
+X4 | U | 2015-2025 | G
+X5 | U | 2000-2025 | G
+X6 | U | 2009-2025 | G
+Z4 | M | 2003-2025 | G
+i3 | S | 2015-2022 | E
+iX3 | U | 2021-2025 | E
+iX1 | U | 2023-2025 | E
+i4 | M | 2022-2025 | E
+iX | U | 2022-2025 | E
+## Mini
+Cooper | S | 2003-2025 | G
+Countryman | U | 2011-2025 | G
+## Mercedes-Benz
+Classe A | M | 2013-2025 | G
+Classe C | M | 1995-2025 | G
+Classe E | L | 1995-2025 | G
+Classe S | L | 1995-2025 | G
+CLA | M | 2014-2025 | G
+GLA | U | 2015-2025 | G
+GLB | U | 2020-2025 | G
+GLC | U | 2016-2025 | G
+GLE | U | 2016-2025 | G
+GLS | U | 2017-2025 | G
+EQA | U | 2022-2025 | E
+EQB | U | 2022-2025 | E
+EQE | L | 2023-2025 | E
+EQS | L | 2022-2025 | E
+## Audi
+A1 | S | 2011-2018 | G
+A3 | M | 1999-2025 | G
+A4 | M | 1999-2025 | G
+A5 | M | 2010-2025 | G
+A6 | L | 1999-2025 | G
+Q2 | U | 2018-2025 | G
+Q3 | U | 2012-2025 | G
+Q5 | U | 2010-2025 | G
+Q7 | U | 2007-2025 | G
+Q8 | U | 2019-2025 | G
+TT | M | 2000-2022 | G
+e-tron | U | 2019-2025 | E
+Q4 e-tron | U | 2022-2025 | E
+## Volvo
+XC40 | U | 2018-2025 | G
+XC40 Recharge | U | 2022-2025 | E
+XC60 | U | 2010-2025 | H
+XC90 | U | 2007-2025 | H
+S60 | M | 2011-2025 | G
+S90 | L | 2017-2025 | G
+V40 | S | 2013-2019 | G
+EX30 | U | 2024-2025 | E
+## Land Rover
+Defender | U | 2020-2025 | G
+Discovery | U | 2010-2025 | G
+Discovery Sport | U | 2015-2025 | G
+Range Rover Evoque | U | 2012-2025 | G
+Range Rover Velar | U | 2018-2025 | G
+Range Rover Sport | U | 2010-2025 | G
+## Porsche
+911 | L | 1995-2025 | G
+Macan | U | 2015-2025 | G
+Cayenne | U | 2004-2025 | G
+Panamera | L | 2010-2025 | G
+Taycan | M | 2021-2025 | E
+## Lexus
+UX | U | 2019-2025 | H
+NX | U | 2015-2025 | H
+RX | U | 2010-2025 | H
+## Chery
+Tiggo 2 | U | 2019-2025 | F
+Tiggo 3x | U | 2021-2025 | F
+Tiggo 5x | U | 2019-2025 | F
+Tiggo 7 | U | 2020-2025 | F
+Tiggo 8 | U | 2021-2025 | F
+Arrizo 6 | M | 2020-2023 | F
+iCar | S | 2024-2025 | E
+Celer | S | 2012-2015 | F
+QQ | S | 2011-2014 | F
+## JAC
+J3 | S | 2011-2016 | F
+J5 | S | 2012-2016 | F
+J6 | M | 2012-2017 | F
+T40 | U | 2016-2022 | F
+E-JS1 | S | 2021-2025 | E
+iEV40 | U | 2021-2024 | E
+## GWM
+Haval H6 | U | 2022-2025 | H
+Ora 03 | S | 2022-2025 | E
+Poer | P | 2024-2025 | D
+## BYD
+Dolphin | S | 2023-2025 | E
+Dolphin Mini | S | 2024-2025 | E
+Seal | M | 2023-2025 | E
+Song Plus | U | 2022-2025 | H
+Song Pro | U | 2023-2025 | H
+Yuan Plus | U | 2023-2025 | E
+Tan | U | 2022-2025 | E
+King | M | 2024-2025 | H
+Han | L | 2022-2024 | E
+Shark | P | 2025-2025 | H
+## Suzuki
+Jimny | U | 2019-2025 | G
+Vitara | U | 2016-2025 | G
+S-Cross | U | 2016-2025 | G
+Swift | S | 2005-2025 | G
+## Subaru
+Impreza | M | 2008-2020 | G
+XV | U | 2012-2022 | G
+Forester | U | 2010-2025 | G
+Outback | U | 2010-2025 | G
+## Ram / Dodge / Chrysler
+Ram :: 1500 | P | 2019-2025 | G
+Ram :: 2500 | P | 2010-2025 | D
+Ram :: 3500 | P | 2015-2025 | D
+Ram :: Rampage | P | 2024-2025 | D
+Dodge :: Journey | U | 2009-2018 | G
+Dodge :: Dakota | P | 1998-2001 | G
+Chrysler :: 300C | L | 2006-2015 | G
+## Troller / Gurgel / Outros
+Troller :: T4 | U | 2000-2021 | D
+Smart :: ForTwo | S | 2010-2020 | G
+@Moto
+## Honda
+CG 125 | - | 1990-2008 | G
+CG 150 Titan | - | 2004-2015 | F
+CG 160 Start | - | 2016-2025 | F
+CG 160 Fan | - | 2016-2025 | F
+CG 160 Titan | - | 2016-2025 | F
+CG 160 Cargo | - | 2017-2025 | F
+Biz 100 | - | 1998-2018 | G
+Biz 110i | - | 2016-2025 | G
+Biz 125 | - | 2006-2015 | F
+Pop 100 | - | 2007-2015 | G
+Pop 110i | - | 2016-2025 | G
+Fan 125 | - | 2009-2015 | F
+NXR 160 Bros | - | 2015-2025 | F
+XRE 190 | - | 2016-2025 | F
+XRE 300 | - | 2010-2025 | F
+CB 300R | - | 2010-2025 | F
+CB 500F | - | 2013-2025 | G
+CB 500X | - | 2013-2025 | G
+CB 650R | - | 2019-2025 | G
+CB 1000R | - | 2009-2025 | G
+CBR 250R | - | 2011-2016 | G
+CBR 500R | - | 2013-2025 | G
+CBR 600RR | - | 2005-2020 | G
+CBR 1000RR | - | 2005-2025 | G
+PCX 150 | - | 2014-2022 | G
+PCX 160 | - | 2022-2025 | G
+Elite 125 | - | 2015-2025 | G
+ADV 150 | - | 2021-2025 | G
+X-ADV 750 | - | 2018-2025 | G
+Africa Twin 1100 | - | 2017-2025 | G
+NC 750X | - | 2014-2025 | G
+Hornet 600 | - | 2008-2014 | G
+Twister 250 | - | 2001-2008 | G
+Falcon 400 | - | 2000-2013 | G
+Tornado 250 | - | 2001-2008 | G
+Lead 110 | - | 2010-2014 | G
+Shadow 750 | - | 2007-2015 | G
+Sahara 300 | - | 2020-2025 | F
+## Yamaha
+Factor 125 | - | 2009-2025 | F
+Factor 150 | - | 2016-2025 | F
+Fazer 150 | - | 2014-2025 | F
+Fazer 250 | - | 2006-2018 | F
+FZ25 | - | 2017-2025 | G
+Lander 250 | - | 2006-2025 | F
+Crosser 150 | - | 2014-2025 | F
+XTZ 125 | - | 2003-2016 | G
+XTZ 250 | - | 2018-2025 | F
+Ténéré 250 | - | 2011-2025 | G
+Ténéré 700 | - | 2020-2025 | G
+MT-03 | - | 2016-2025 | G
+MT-07 | - | 2016-2025 | G
+MT-09 | - | 2016-2025 | G
+R3 | - | 2015-2025 | G
+R1 | - | 2005-2025 | G
+YBR 125 | - | 2003-2008 | G
+NMAX 160 | - | 2017-2025 | G
+Fluo 125 | - | 2022-2025 | G
+Neo 125 | - | 2018-2025 | G
+Tracer 900 | - | 2018-2025 | G
+XJ6 | - | 2009-2017 | G
+Drag Star 650 | - | 2000-2015 | G
+## Suzuki
+Yes 125 | - | 2005-2023 | G
+GSX-S750 | - | 2017-2025 | G
+V-Strom 650 | - | 2011-2025 | G
+V-Strom 1050 | - | 2020-2025 | G
+Burgman 125 | - | 2011-2020 | G
+DR 160 | - | 2022-2025 | G
+Intruder 125 | - | 2009-2019 | G
+GSX-R 1000 | - | 2005-2025 | G
+## Kawasaki
+Ninja 300 | - | 2013-2018 | G
+Ninja 400 | - | 2018-2025 | G
+Ninja 650 | - | 2012-2025 | G
+Ninja 1000 | - | 2011-2025 | G
+Z400 | - | 2019-2025 | G
+Z650 | - | 2017-2025 | G
+Z900 | - | 2017-2025 | G
+Versys 650 | - | 2010-2025 | G
+Vulcan S 650 | - | 2016-2025 | G
+## Triumph
+Street Triple 765 | - | 2017-2025 | G
+Tiger 900 | - | 2020-2025 | G
+Tiger 1200 | - | 2012-2025 | G
+Bonneville T120 | - | 2016-2025 | G
+Speed 400 | - | 2024-2025 | G
+Trident 660 | - | 2021-2025 | G
+## Harley-Davidson
+Sportster 883 | - | 2005-2020 | G
+Street 750 | - | 2015-2020 | G
+Fat Boy 1690 | - | 2012-2025 | G
+Iron 883 | - | 2009-2020 | G
+Pan America 1250 | - | 2021-2025 | G
+## BMW Motorrad
+G 310 GS | - | 2018-2025 | G
+G 310 R | - | 2018-2025 | G
+F 750 GS | - | 2019-2025 | G
+F 850 GS | - | 2019-2025 | G
+R 1250 GS | - | 2019-2025 | G
+S 1000 RR | - | 2010-2025 | G
+## Royal Enfield / Outras
+Royal Enfield :: Meteor 350 | - | 2021-2025 | G
+Royal Enfield :: Himalayan 411 | - | 2018-2025 | G
+Royal Enfield :: Classic 350 | - | 2022-2025 | G
+Bajaj :: Dominar 400 | - | 2019-2025 | G
+KTM :: Duke 390 | - | 2015-2025 | G
+KTM :: Adventure 390 | - | 2021-2025 | G
+KTM :: 1290 Super Adventure | - | 2016-2025 | G
+Ducati :: Monster 937 | - | 2021-2025 | G
+Ducati :: Multistrada 1260 | - | 2018-2025 | G
+Vespa :: Primavera 150 | - | 2015-2025 | G
+Vespa :: GTS 300 | - | 2013-2025 | G
+Shineray :: XY 50 | - | 2010-2020 | G
+Shineray :: Jet 125 | - | 2018-2025 | G
+Dafra :: Citycom 300 | - | 2013-2020 | G
+Dafra :: Apache 150 | - | 2015-2022 | G
+Haojue :: DK 150 | - | 2013-2025 | G
+Haojue :: Chopper Road 150 | - | 2014-2025 | G
+Haojue :: Master Ride 150 | - | 2017-2025 | G
+## Elétricas
+Voltz :: EVS | - | 2021-2025 | E
+Voltz :: EV1 | - | 2021-2025 | E
+Voltz :: EV1 Sport | - | 2022-2025 | E
+Yadea :: E3 | - | 2022-2025 | E
+Shineray :: SE | - | 2022-2025 | E
+Honda :: EM1 e: | - | 2023-2025 | E
+@Caminhao
+## Mercedes-Benz
+Accelo 815 | T | 2005-2025 | D
+Accelo 1016 | T | 2005-2025 | D
+Accelo 1316 | T | 2010-2025 | D
+Atego 1419 | H | 2005-2025 | D
+Atego 1719 | H | 2005-2025 | D
+Atego 2426 | H | 2005-2025 | D
+Atego 2430 | H | 2010-2025 | D
+Axor 2035 | H | 2005-2020 | D
+Axor 2536 | H | 2005-2020 | D
+Axor 2644 | H | 2005-2020 | D
+Atron 1635 | H | 2012-2025 | D
+Actros 2651 | H | 2012-2025 | D
+Actros 2548 | H | 2012-2025 | D
+Actros 2653 | H | 2019-2025 | D
+Arocs 4144 | H | 2019-2025 | D
+Sprinter 313 | T | 2005-2025 | D
+Sprinter 415 | T | 2005-2025 | D
+Sprinter 515 | T | 2005-2025 | D
+eActros | H | 2023-2025 | E
+## Volvo
+FH 460 | H | 2010-2025 | D
+FH 500 | H | 2010-2025 | D
+FH 540 | H | 2010-2025 | D
+FM 370 | H | 2010-2025 | D
+FM 440 | H | 2010-2025 | D
+FMX 500 | H | 2012-2025 | D
+VM 270 | H | 2005-2025 | D
+VM 330 | H | 2005-2025 | D
+FH Electric | H | 2023-2025 | E
+FM Electric | H | 2023-2025 | E
+## Scania
+R 410 | H | 2010-2025 | D
+R 450 | H | 2010-2025 | D
+R 500 | H | 2010-2025 | D
+R 540 | H | 2013-2025 | D
+S 500 | H | 2017-2025 | D
+S 540 | H | 2017-2025 | D
+G 380 | H | 2010-2025 | D
+G 410 | H | 2010-2025 | D
+G 440 | H | 2010-2025 | D
+P 250 | H | 2010-2025 | D
+P 280 | H | 2010-2025 | D
+P 320 | H | 2010-2025 | D
+P 360 | H | 2010-2025 | D
+P 310 GNV | H | 2019-2025 | D
+## Volkswagen
+Delivery 6.160 | T | 2010-2025 | D
+Delivery 9.170 | T | 2010-2025 | D
+Delivery 11.180 | H | 2010-2025 | D
+Delivery 11.180 Express | T | 2016-2025 | D
+Delivery 13.180 | H | 2012-2025 | D
+Constellation 17.280 | H | 2007-2025 | D
+Constellation 24.280 | H | 2007-2025 | D
+Constellation 25.420 | H | 2012-2025 | D
+Constellation 26.260 | H | 2007-2025 | D
+Meteor 29.520 | H | 2019-2025 | D
+Worker 15.210 | H | 2007-2025 | D
+Worker 24.280 | H | 2007-2025 | D
+e-Delivery | T | 2021-2025 | E
+## DAF
+XF 480 | H | 2016-2025 | D
+XF 530 | H | 2016-2025 | D
+CF 410 | H | 2016-2025 | D
+## Iveco
+Daily 35-150 | T | 2005-2025 | D
+Daily 45-170 | T | 2005-2025 | D
+Daily 55-170 | T | 2010-2025 | D
+Daily 70-170 | T | 2010-2025 | D
+Tector 170E22 | H | 2007-2025 | D
+Tector 240E28 | H | 2007-2025 | D
+Tector 260E28 | H | 2007-2025 | D
+Hi-Way 440 | H | 2012-2025 | D
+Hi-Way 560 | H | 2012-2025 | D
+Stralis 490 | H | 2007-2021 | D
+Stralis 570 | H | 2007-2021 | D
+S-Way 480 | H | 2021-2025 | D
+S-Way 540 | H | 2021-2025 | D
+Eurocargo 170E22 | H | 2007-2015 | D
+## Ford
+Cargo 816 | T | 2005-2025 | D
+Cargo 1119 | H | 2005-2025 | D
+Cargo 1317 | H | 2005-2025 | D
+Cargo 1719 | H | 2005-2025 | D
+Cargo 2429 | H | 2005-2025 | D
+Cargo 2842 | H | 2012-2025 | D
+F-350 | T | 2005-2019 | D
+F-4000 | T | 1998-2019 | D
+## Agrale / Hyundai / Kia / Renault / Fiat / Peugeot / Citroën / JAC
+Agrale :: 6000 | T | 2005-2025 | D
+Agrale :: 8700 | T | 2005-2025 | D
+Agrale :: 10000 | T | 2007-2025 | D
+Agrale :: 14000 | H | 2008-2025 | D
+Hyundai :: HR | T | 2007-2025 | D
+Hyundai :: HD78 | T | 2007-2022 | D
+Kia :: Bongo | T | 2000-2025 | D
+Renault :: Master | T | 2013-2025 | D
+Fiat :: Ducato | T | 2007-2025 | D
+Peugeot :: Boxer | T | 2007-2025 | D
+Citroën :: Jumper | T | 2007-2025 | D
+JAC :: V260 | T | 2012-2025 | D
+JAC :: iEV1200T | T | 2021-2025 | E
+@Onibus
+## Mercedes-Benz
+OF 1519 | U | 2005-2025 | D
+OF 1721 | U | 2005-2025 | D
+OF 1722 | U | 2010-2025 | D
+OH 1621 | U | 2005-2025 | D
+OH 1628 | U | 2005-2025 | D
+O 500 U | U | 2005-2025 | D
+O 500 M | U | 2005-2025 | D
+O 500 RS | R | 2005-2025 | D
+O 500 RSD | R | 2005-2025 | D
+O 500 R | R | 2005-2025 | D
+LO 915 | U | 2005-2025 | D
+LO 916 | U | 2008-2025 | D
+eO500U | U | 2021-2025 | E
+## Volvo
+B270F | U | 2010-2025 | D
+B290R | R | 2010-2025 | D
+B340M | U | 2012-2025 | D
+B380R | R | 2015-2025 | D
+B420R | R | 2015-2025 | D
+B8R | U | 2012-2025 | D
+B11R | R | 2012-2025 | D
+BZL Electric | U | 2023-2025 | E
+## Scania
+K 310 | R | 2010-2025 | D
+K 360 | R | 2010-2025 | D
+K 410 | R | 2010-2025 | D
+K 440 | R | 2010-2025 | D
+K 460 | R | 2010-2025 | D
+F 250 | U | 2010-2025 | D
+F 280 | U | 2010-2025 | D
+F 310 | U | 2010-2025 | D
+## Volkswagen
+Volksbus 9.150 | U | 2010-2025 | D
+Volksbus 15.190 OD | U | 2010-2025 | D
+Volksbus 17.230 OD | U | 2010-2025 | D
+Volksbus 17.280 OD | U | 2012-2025 | D
+Volksbus 18.320 | R | 2012-2025 | D
+e-Volksbus | U | 2021-2025 | E
+## Marcopolo / Caio / Neobus / Outros
+Marcopolo :: Torino | U | 2008-2025 | D
+Marcopolo :: Viale | U | 2008-2025 | D
+Marcopolo :: Paradiso 1200 | R | 2008-2025 | D
+Marcopolo :: Paradiso 1600 LD | R | 2008-2025 | D
+Marcopolo :: Paradiso G8 | R | 2014-2025 | D
+Marcopolo :: Viaggio 1050 | R | 2008-2025 | D
+Marcopolo :: Senior | U | 2008-2025 | D
+Marcopolo :: Audace | R | 2008-2025 | D
+Caio :: Apache Vip | U | 2008-2025 | D
+Caio :: Millennium | U | 2008-2025 | D
+Neobus :: Mega | U | 2008-2025 | D
+Neobus :: Thunder | U | 2008-2025 | D
+Busscar :: Vissta Buss | R | 2005-2018 | D
+Agrale :: MA 8.5 | U | 2008-2025 | D
+Agrale :: MA 15 | U | 2010-2025 | D
+Iveco :: Daily Minibus | U | 2008-2025 | D
+Iveco :: CityClass | U | 2010-2025 | D
+Mercedes-Benz :: Sprinter Escolar | U | 2008-2025 | D
+BYD :: D9W | U | 2018-2025 | E
+BYD :: K9 | U | 2016-2025 | E
+Eletra :: Ebus | U | 2013-2025 | E
+Higer :: Azure | U | 2021-2025 | E
+@Barco
+## Lanchas e jet skis
+Genérico :: Lancha 17 pés (motor de popa) | - | 2000-2025 | G
+Genérico :: Lancha 21 pés (motor de popa) | - | 2000-2025 | G
+Fibrafort :: 215 | - | 2005-2025 | G
+Focker :: 240 | - | 2005-2025 | G
+Sea Ray :: 270 | - | 2005-2025 | G
+Boston Whaler :: 270 | - | 2010-2025 | G
+Yamaha :: WaveRunner | - | 2005-2025 | G
+Sea-Doo :: GTI | - | 2005-2025 | G
+Schaefer :: 400 | - | 2005-2025 | D
+Schaefer :: 303 | - | 2005-2025 | D
+Intermarine :: 55 | - | 2005-2025 | D
+Ferretti :: 550 | - | 2005-2025 | D
+Azimut :: 55 | - | 2005-2025 | D
+Genérico :: Barco de pesca (diesel) | - | 2000-2025 | D
+Genérico :: Balsa / Ferry (diesel) | - | 2000-2025 | D
+Genérico :: Traineira / Rebocador (diesel) | - | 2000-2025 | D
+@Aviao
+## Aviação geral (porte P = monomotor/turboélice pequeno)
+Cessna :: 152 | P | 1990-2025 | A
+Cessna :: 172 | P | 1990-2025 | A
+Cessna :: 182 | P | 1990-2025 | A
+Cessna :: 210 | P | 1990-2025 | A
+Cessna :: Caravan 208 | P | 1990-2025 | K
+Piper :: PA-28 Cherokee | P | 1990-2025 | A
+Piper :: PA-34 Seneca | P | 1990-2025 | A
+Beechcraft :: Bonanza | P | 1990-2025 | A
+Beechcraft :: King Air | P | 1990-2025 | K
+Pilatus :: PC-12 | P | 1994-2025 | K
+Embraer :: Ipanema EMB-202 | P | 2004-2025 | A
+## Aviação regional (porte R)
+Embraer :: EMB-120 Brasília | R | 1990-2005 | K
+Embraer :: ERJ-145 | R | 1997-2020 | K
+Embraer :: E170 | R | 2004-2025 | K
+Embraer :: E175 | R | 2005-2025 | K
+Embraer :: E190 | R | 2005-2025 | K
+Embraer :: E195 | R | 2006-2025 | K
+Embraer :: E195-E2 | R | 2018-2025 | K
+Embraer :: Phenom 100 | R | 2008-2025 | K
+Embraer :: Phenom 300 | R | 2009-2025 | K
+Embraer :: Legacy 450 | R | 2014-2025 | K
+Embraer :: Legacy 600 | R | 2002-2025 | K
+ATR :: 42 | R | 1990-2025 | K
+ATR :: 72 | R | 1990-2025 | K
+Bombardier :: CRJ-200 | R | 1993-2005 | K
+Bombardier :: CRJ-900 | R | 2003-2020 | K
+De Havilland :: Dash 8 | R | 1990-2025 | K
+## Aviação comercial grande (porte J)
+Boeing :: 737-700 | J | 2000-2025 | K
+Boeing :: 737-800 | J | 2000-2025 | K
+Boeing :: 737 MAX 8 | J | 2018-2025 | K
+Boeing :: 767 | J | 1990-2025 | K
+Boeing :: 777 | J | 1995-2025 | K
+Boeing :: 787 | J | 2011-2025 | K
+Airbus :: A319 | J | 1996-2025 | K
+Airbus :: A320 | J | 1990-2025 | K
+Airbus :: A320neo | J | 2016-2025 | K
+Airbus :: A321 | J | 1994-2025 | K
+Airbus :: A330 | J | 1994-2025 | K
+Airbus :: A350 | J | 2015-2025 | K

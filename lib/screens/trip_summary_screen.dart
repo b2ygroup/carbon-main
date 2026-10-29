@@ -17,6 +17,9 @@ class TripSummaryScreen extends StatelessWidget {
   final TripFinalizationResult result;
   final VoidCallback? onCompensate;
 
+  /// Quando o motorista não compensa (empresa contabiliza), explica no lugar do botão.
+  final String? accountingNote;
+
   const TripSummaryScreen({
     super.key,
     required this.routePoints,
@@ -25,6 +28,7 @@ class TripSummaryScreen extends StatelessWidget {
     required this.distanceKm,
     required this.result,
     this.onCompensate,
+    this.accountingNote,
   });
 
   @override
@@ -171,6 +175,31 @@ class TripSummaryScreen extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 24),
+                    if (accountingNote != null)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.business_outlined,
+                                color: Colors.cyanAccent, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(accountingNote!,
+                                  style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 13,
+                                      height: 1.4)),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (onCompensate != null)
                       ElevatedButton.icon(
                         icon: const Icon(Icons.shield),

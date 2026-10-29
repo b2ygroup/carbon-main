@@ -44,7 +44,7 @@ class _BuyOrderBottomSheetState extends State<BuyOrderBottomSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Falha na compra: ${e.toString()}"),
+            content: Text(p2pErrorMessage(e)),
             backgroundColor: Colors.redAccent));
       }
     } finally {
@@ -83,10 +83,14 @@ class _BuyOrderBottomSheetState extends State<BuyOrderBottomSheet> {
                 "TOTAL A COMBINAR:", _currencyFormatter.format(totalAmount),
                 isTotal: true),
             const SizedBox(height: 8),
+            const SizedBox(height: 4),
             const Text(
-              "Faça o acerto em reais diretamente com o vendedor. As B2Y Coins só são transferidas depois que o pagamento for confirmado pela equipe B2Y Carbon — isso evita fraude para os dois lados.",
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white54, fontSize: 12),
+              "Como funciona:\n"
+              "1. Você pede a compra e a oferta é reservada para você.\n"
+              "2. Combine e pague o valor em reais ao vendedor.\n"
+              "3. A equipe B2Y confirma o pagamento e as coins entram na sua carteira.\n\n"
+              "Seu saldo só muda no passo 3 — isso protege comprador e vendedor. Acompanhe em Meus pedidos P2P.",
+              style: TextStyle(color: Colors.white54, fontSize: 12.5, height: 1.35),
             ),
             const SizedBox(height: 32),
             if (_isProcessing)
@@ -102,7 +106,7 @@ class _BuyOrderBottomSheetState extends State<BuyOrderBottomSheet> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-                child: const Text("Confirmar Pedido de Compra",
+                child: const Text("Pedir compra",
                     style:
                         TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),

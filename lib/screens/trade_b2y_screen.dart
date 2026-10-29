@@ -1,7 +1,9 @@
 // lib/screens/trade_b2y_screen.dart
 import 'package:carbon/models/sell_order_model.dart';
 import 'package:carbon/screens/buy_coins_screen.dart';
+import 'package:carbon/screens/p2p_my_orders_screen.dart';
 import 'package:carbon/screens/sell_coins_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:carbon/widgets/dashboard/buy_order_bottom_sheet.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -65,7 +67,17 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
       .orderBy('pricePerCoin', descending: false)
       .snapshots();
 
+  void _openMyOrders([int tab = 0]) {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => P2PMyOrdersScreen(initialTab: tab)));
+  }
+
   void _showPurchaseConfirmation(SellOrder order) {
+    if (order.sellerId == FirebaseAuth.instance.currentUser?.uid) {
+      // Oferta própria: não dá para comprar; leva o usuário para gerenciá-la.
+      _openMyOrders(0);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -75,11 +87,19 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
       builder: (ctx) => BuyOrderBottomSheet(sellOrder: order),
     ).then((success) {
       if (success == true && mounted) {
+        // Importante: o pedido foi ENVIADO, a compra só se conclui quando a
+        // equipe B2Y confirma o pagamento. Por isso não dizemos "realizada".
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Compra realizada com sucesso!"),
+          SnackBar(
+            content: const Text(
+                "Pedido enviado! Pague o vendedor; as coins entram quando a B2Y confirmar."),
             backgroundColor: Colors.green,
             behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+                label: "ACOMPANHAR",
+                textColor: Colors.white,
+                onPressed: () => _openMyOrders(1)),
           ),
         );
       }
@@ -95,6 +115,15 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
         title: Text("B2Y Carbon Trade",
             style: GoogleFonts.rajdhani(fontWeight: FontWeight.bold)),
         elevation: 0,
+        actions: [
+          TextButton.icon(
+            onPressed: _openMyOrders,
+            icon: const Icon(Icons.receipt_long_outlined,
+                color: Colors.cyanAccent, size: 18),
+            label: const Text("Meus pedidos",
+                style: TextStyle(color: Colors.cyanAccent)),
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0),
@@ -214,9 +243,15 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
               stream: _sellOrdersStream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return const Center(
-                      child: Text('Erro ao carregar ofertas.',
-                          style: TextStyle(color: Colors.red)));
+                  return Center(
+                      child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                        'Não foi possível carregar as ofertas agora. Verifique a conexão e abra o Trade de novo.\n\n${snapshot.error}',
+                        textAlign: TextAlign.center,
+                        style:
+                            const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                  ));
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(
@@ -288,6 +323,7 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
     final double depthPercentage =
         (order.coinsToSell / maxCoinsInBook).clamp(0.0, 1.0);
 
+    final mine = order.sellerId == FirebaseAuth.instance.currentUser?.uid;
     return InkWell(
       onTap: () => _showPurchaseConfirmation(order),
       child: Stack(
@@ -310,10 +346,27 @@ class _TradeB2YScreenState extends State<TradeB2YScreen> {
             child: Row(
               children: [
                 Expanded(
-                    child: Text(_currencyFormatter.format(order.pricePerCoin),
-                        style: const TextStyle(
-                            color: Colors.redAccent,
-                            fontWeight: FontWeight.w600))),
+                    child: Row(children: [
+                  Text(_currencyFormatter.format(order.pricePerCoin),
+                      style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontWeight: FontWeight.w600)),
+                  if (mine) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                          color: Colors.cyanAccent.withAlpha(40),
+                          borderRadius: BorderRadius.circular(6)),
+                      child: const Text("sua",
+                          style: TextStyle(
+                              color: Colors.cyanAccent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ])),
                 Expanded(
                     child: Text(_coinFormatter.format(order.coinsToSell),
                         style: const TextStyle(color: Colors.white),

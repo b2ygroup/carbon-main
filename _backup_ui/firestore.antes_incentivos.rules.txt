@@ -1,0 +1,223 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // companyId do usuário logado (motorista de uma empresa); vazio se não tiver.
+    function myCompanyId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('companyId', '');
+    }
+
+    match /vehicle_models/{modelId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Lista de marcas por categoria e combustível (gerada pelo script de catálogo).
+    match /vehicle_catalog_makes/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+  match /ads/{adId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /admin_config/{configId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /admin_adjustments/{adjustmentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /badges/{badgeId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin()
+          || (isSignedIn() && resource.data.get('companyId', '') == request.auth.uid);
+      allow create: if isSignedIn()
+          && (isOwner(userId) || request.resource.data.companyId == request.auth.uid)
+          && request.resource.data.get('isAdmin', false) != true;
+      // Vínculo com a empresa e status do motorista só mudam pelo servidor
+      // (callable updateDriver) ou na criação pela empresa.
+      allow update: if isOwner(userId)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['isAdmin', 'companyId', 'driverActive', 'driverType', 'thirdPartyCompany', 'assignedVehicleId']);
+      allow delete: if isOwner(userId);
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /unlocked_badges/{badgeId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    match /trips/{tripId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /idle_sessions/{sessionId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /forest_areas/{areaId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+
+      match /satellite_checks/{checkId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/forest_areas/$(areaId)).data.userId == request.auth.uid ||
+          get(/databases/$(database)/documents/forest_areas/$(areaId)).data.companyId == request.auth.uid
+        );
+        allow write: if false;
+      }
+    }
+
+    match /vehicles/{licensePlate} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.companyId == request.auth.uid
+          || (myCompanyId() != '' && resource.data.userId == myCompanyId()));
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Viagem em andamento (um documento por motorista). Só as Cloud Functions
+    // escrevem; o motorista e a empresa dele leem.
+    match /active_trips/{driverId} {
+      allow read: if isSignedIn() && (driverId == request.auth.uid || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Trilha de auditoria da frota (viagem encerrada pelo gestor etc.).
+    match /fleet_audit/{eventId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /deforestation_records/{recordId} {
+      allow read: if isSignedIn() && resource.data.companyId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.companyId == request.auth.uid;
+    }
+
+    // Compras P2P aguardando aprovação: criadas e alteradas só pelas Cloud Functions;
+    // o painel admin lê a fila.
+    match /pending_p2p_purchases/{purchaseId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /pix_purchase_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /corporate_bulk_purchases/{requestId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /carbon_offsets/{offsetId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.companyId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /wallets/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if false;
+    }
+
+    match /purchases/{purchaseId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /sell_orders/{orderId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Inventário de emissões declarado pela empresa (somente leitura no app).
+    match /emission_declarations/{declarationId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Inventário com trilha de auditoria: tudo é gravado pelas Cloud Functions
+    // (saveEmissionDeclaration, registerAuditDocument etc.). O app só lê.
+    match /audit_documents/{documentId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /audit_events/{eventId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /audit_chains/{companyId} {
+      allow read: if isSignedIn() && (companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /inventory_cycles/{cycleId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Notícias curadas (reserva caso o feed externo falhe): só o servidor lê.
+    match /news_items/{itemId} {
+      allow read, write: if false;
+    }
+
+    // Pedidos de compensação com crédito certificado: criados e atualizados só
+    // pelas Cloud Functions (requestCertifiedOffset, adminManageCertifiedOffset).
+    match /certified_offset_orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /recycling_registrations/{registrationId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'pending_review';
+      allow update, delete: if false;
+    }
+
+    // Registro de auditoria de cada tentativa de verificação por foto
+    // (placa/hodômetro) — sucesso, placa não confere, ou foto ilegível.
+    // Imutável: uma vez criado, não pode ser editado nem apagado.
+    match /verification_logs/{logId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

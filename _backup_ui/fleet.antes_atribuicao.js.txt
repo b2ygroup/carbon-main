@@ -1,0 +1,546 @@
+// functions/fleet.js
+//
+// Jornada de frota: viagem em andamento visível ao gestor, motorista próprio
+// ou terceiro usando veículo da empresa, cockpit com KPIs e lista de viagens.
+//
+// A lógica fica em createFleetHandlers(deps) (testável com banco falso);
+// createFleetFunctions(deps) só embrulha cada handler em onCall.
+
+"use strict";
+
+const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const core = require("./fleet_core");
+
+const OPTS = {region: "southamerica-east1", memory: "512MiB", timeoutSeconds: 60};
+const MAX_TRIPS_LIST = 300;
+const RANGES = ["day", "week", "month"];
+
+function isIndexError(e) {
+  const msg = String((e && e.message) || e || "");
+  return (e && (e.code === 9 || e.code === "failed-precondition")) || /index/i.test(msg);
+}
+
+function createFleetHandlers(deps) {
+  const {db, FieldValue, calculateTripEmissions, logger} = deps;
+  const nowFn = deps.now || (() => Date.now());
+  const log = logger || {warn() {}, error() {}, info() {}};
+
+  // ------------------------------------------------------------------ helpers
+
+  function requireAuth(request) {
+    if (!request || !request.auth) throw new HttpsError("unauthenticated", "Você precisa estar logado.");
+    return request.auth.uid;
+  }
+
+  async function getUserCtx(uid) {
+    const snap = await db.collection("users").doc(uid).get();
+    const data = snap.exists ? snap.data() : {};
+    const isCompany = data.accountType === "PJ";
+    return {
+      uid,
+      data,
+      isCompany,
+      companyId: isCompany ? uid : (data.companyId || null),
+      name: data.fullName || data.tradeName || "Motorista",
+      driverType: normDriverType(data.driverType),
+      thirdPartyCompany: data.thirdPartyCompany || null,
+      active: data.driverActive !== false,
+    };
+  }
+
+  function normDriverType(t) {
+    return core.DRIVER_TYPES.includes(t) ? t : "own";
+  }
+
+  async function requireCompany(request) {
+    const uid = requireAuth(request);
+    const ctx = await getUserCtx(uid);
+    if (!ctx.isCompany) {
+      throw new HttpsError("permission-denied", "Apenas contas de empresa acessam o cockpit da frota.");
+    }
+    return ctx;
+  }
+
+  async function loadVehicle(vehicleId) {
+    if (!vehicleId) throw new HttpsError("invalid-argument", "vehicleId ausente.");
+    const snap = await db.collection("vehicles").doc(String(vehicleId)).get();
+    if (!snap.exists) throw new HttpsError("not-found", "Veículo não encontrado.");
+    return {id: snap.id, ...snap.data()};
+  }
+
+  async function loadModel(modelId) {
+    if (!modelId) return null;
+    const snap = await db.collection("vehicle_models").doc(String(modelId)).get();
+    return snap.exists ? snap.data() : null;
+  }
+
+  function vehicleDisplayName(vehicle, model) {
+    const make = vehicle.make || (model && model.make) || "";
+    const name = vehicle.model || (model && model.model) || "";
+    return `${make} ${name}`.trim() || vehicle.nickname || "Veículo";
+  }
+
+  async function resolveVehicleType(vehicle) {
+    if (vehicle.type) return {type: vehicle.type, model: null};
+    const model = await loadModel(vehicle.modelId);
+    return {type: model ? (model.type || null) : null, model};
+  }
+
+  async function assertPlate(vehicle, recognizedPlateText) {
+    const registered = core.normPlate(vehicle.licensePlate);
+    const ocr = core.normPlate(recognizedPlateText);
+    if (!registered || ocr !== registered) {
+      throw new HttpsError("failed-precondition", "A placa fotografada não corresponde à do veículo cadastrado.");
+    }
+  }
+
+  async function assertCanDrive(ctx, vehicle) {
+    if (!ctx.active) {
+      throw new HttpsError("permission-denied", "Seu acesso como motorista foi desativado pela empresa. Fale com o gestor da frota.");
+    }
+    const access = core.canUseVehicle(vehicle, ctx.uid, ctx.companyId);
+    if (!access.allowed) {
+      throw new HttpsError("permission-denied", "Esse veículo não pertence a você nem à frota da sua empresa.");
+    }
+    return access;
+  }
+
+  // Consulta com plano B: se o índice composto ainda não existe, busca só por
+  // igualdade e filtra na memória (mais lento, mas o painel nunca fica em branco).
+  async function queryTrips(companyId, sinceMs, limit = 5000) {
+    const col = db.collection("trips");
+    let docs;
+    try {
+      const snap = await col.where("companyId", "==", companyId)
+          .where("endTime", ">=", new Date(sinceMs)).limit(limit).get();
+      docs = snap.docs;
+    } catch (e) {
+      if (!isIndexError(e)) throw e;
+      log.warn(`fleet: índice trips(companyId,endTime) ausente — usando consulta simples. ${e.message || e}`);
+      const snap = await col.where("companyId", "==", companyId).limit(limit).get();
+      docs = snap.docs.filter((d) => {
+        const ms = core.toMs(d.data().endTime) ?? core.toMs(d.data().createdAt);
+        return ms !== null && ms >= sinceMs;
+      });
+    }
+    return docs.map((d) => ({id: d.id, ...d.data()}));
+  }
+
+  async function queryOffsets(companyId, sinceMs) {
+    const col = db.collection("carbon_offsets");
+    const [byCompany, byUser] = await Promise.all([
+      col.where("companyId", "==", companyId).limit(5000).get(),
+      col.where("userId", "==", companyId).limit(5000).get(),
+    ]);
+    const seen = new Map();
+    for (const d of [...byCompany.docs, ...byUser.docs]) {
+      const data = d.data();
+      const ms = core.toMs(data.createdAt);
+      if (ms !== null && ms >= sinceMs) seen.set(d.id, {id: d.id, ...data});
+    }
+    return [...seen.values()];
+  }
+
+  async function loadFleetContext(company) {
+    const [vehSnap, drvSnap, actSnap] = await Promise.all([
+      db.collection("vehicles").where("companyId", "==", company.uid).limit(2000).get(),
+      db.collection("users").where("companyId", "==", company.uid).limit(2000).get(),
+      db.collection("active_trips").where("companyId", "==", company.uid).limit(2000).get(),
+    ]);
+    const rawVehicles = vehSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+    // Completa make/model/type de cadastros antigos a partir de vehicle_models.
+    const needModel = [...new Set(rawVehicles
+        .filter((v) => (!v.make || !v.type) && v.modelId).map((v) => v.modelId))];
+    const models = new Map();
+    await Promise.all(needModel.map(async (mid) => {
+      const m = await loadModel(mid);
+      if (m) models.set(mid, m);
+    }));
+    const vehicles = rawVehicles.map((v) => {
+      const m = models.get(v.modelId) || null;
+      return {
+        id: v.id,
+        userId: v.userId,
+        licensePlate: v.licensePlate || "",
+        name: vehicleDisplayName(v, m),
+        type: v.type || (m && m.type) || null,
+        ownedByCompany: core.isCompanyOwned(v),
+      };
+    });
+    const drivers = drvSnap.docs.map((d) => {
+      const u = d.data();
+      return {
+        id: d.id,
+        fullName: u.fullName || "Motorista",
+        driverType: normDriverType(u.driverType),
+        thirdPartyCompany: u.thirdPartyCompany || null,
+        driverActive: u.driverActive !== false,
+        phone: u.phone || null,
+        email: u.email || null,
+      };
+    });
+    const active = actSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+    return {vehicles, drivers, active};
+  }
+
+  function addManagerAsDriver(company, drivers, trips, active) {
+    const has = (a) => a.some((x) => x.userId === company.uid);
+    if (has(trips) || has(active)) {
+      drivers.push({
+        id: company.uid, fullName: `${company.name} (gestor)`, driverType: "own",
+        thirdPartyCompany: null, driverActive: true, phone: null, email: null,
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ viagem ao vivo
+
+  async function startTrip(request) {
+    const uid = requireAuth(request);
+    const d = request.data || {};
+    const ctx = await getUserCtx(uid);
+    const vehicle = await loadVehicle(d.vehicleId);
+    await assertCanDrive(ctx, vehicle);
+    await assertPlate(vehicle, d.recognizedPlateText);
+
+    const now = nowFn();
+    const sameVehicle = await db.collection("active_trips").where("vehicleId", "==", vehicle.id).limit(10).get();
+    for (const doc of sameVehicle.docs) {
+      if (doc.id === uid) continue;
+      const a = doc.data();
+      const last = core.toMs(a.lastPingAt) ?? core.toMs(a.startTime);
+      if (last !== null && now - last < core.ABANDONED_MS) {
+        throw new HttpsError("failed-precondition",
+            `Este veículo está em viagem com ${a.driverName || "outro motorista"}. ` +
+            "Peça para ele encerrar ou fale com o gestor da frota.");
+      }
+    }
+
+    const {type, model} = await resolveVehicleType(vehicle);
+    const ref = db.collection("active_trips").doc(uid);
+    const lat = Number(d.lat);
+    const lng = Number(d.lng);
+    const coordsOk = core.validCoord(lat, lng);
+    await ref.set({
+      userId: uid,
+      companyId: ctx.companyId || null,
+      driverName: ctx.name,
+      driverType: ctx.driverType,
+      thirdPartyCompany: ctx.thirdPartyCompany,
+      vehicleId: vehicle.id,
+      licensePlate: core.normPlate(vehicle.licensePlate),
+      vehicleName: vehicleDisplayName(vehicle, model),
+      vehicleType: type || null,
+      origin: String(d.origin || "").slice(0, 120) || "Origem desconhecida",
+      startLat: coordsOk ? lat : null,
+      startLng: coordsOk ? lng : null,
+      lastLat: coordsOk ? lat : null,
+      lastLng: coordsOk ? lng : null,
+      startTime: new Date(now),
+      lastPingAt: new Date(now),
+      distanceKm: 0,
+      clientTripId: d.clientTripId ? String(d.clientTripId).slice(0, 60) : null,
+      plateImageURL: d.plateImageURL || null,
+      odometerStartImageURL: d.odometerStartImageURL || null,
+      recognizedOdometerStart: d.recognizedOdometerStartText ? String(d.recognizedOdometerStartText).slice(0, 12) : null,
+      status: "in_progress",
+    });
+    return {ok: true, startedAt: now};
+  }
+
+  async function pingTrip(request) {
+    const uid = requireAuth(request);
+    const d = request.data || {};
+    const ref = db.collection("active_trips").doc(uid);
+    const snap = await ref.get();
+    if (!snap.exists) return {ok: false, active: false};
+    const patch = {lastPingAt: new Date(nowFn())};
+    const km = Number(d.distanceKm);
+    if (Number.isFinite(km) && km >= 0 && km < 5000) patch.distanceKm = Math.round(km * 100) / 100;
+    if (core.validCoord(d.lat, d.lng)) {
+      patch.lastLat = Number(d.lat);
+      patch.lastLng = Number(d.lng);
+    }
+    await ref.update(patch);
+    return {ok: true, active: true};
+  }
+
+  // Motorista cancela a própria viagem; gestor encerra a viagem travada de um motorista.
+  async function cancelTrip(request) {
+    const uid = requireAuth(request);
+    const d = request.data || {};
+    const targetId = d.driverId ? String(d.driverId) : uid;
+    const ref = db.collection("active_trips").doc(targetId);
+    const snap = await ref.get();
+    if (!snap.exists) return {ok: true, existed: false};
+    const a = snap.data();
+    if (targetId !== uid && a.companyId !== uid) {
+      throw new HttpsError("permission-denied", "Você não pode encerrar a viagem de outro motorista.");
+    }
+    await ref.delete();
+    await db.collection("fleet_audit").add({
+      type: "trip_cancelled",
+      by: uid,
+      driverId: targetId,
+      companyId: a.companyId || null,
+      vehicleId: a.vehicleId || null,
+      licensePlate: a.licensePlate || null,
+      reason: d.reason ? String(d.reason).slice(0, 200) : (targetId === uid ? "Cancelada pelo motorista" : "Encerrada pelo gestor"),
+      at: FieldValue.serverTimestamp(),
+    });
+    return {ok: true, existed: true};
+  }
+
+  // ---------------------------------------------------------------- finalizar
+
+  async function finalizeTrip(request) {
+    const uid = requireAuth(request);
+    const d = request.data || {};
+    const distance = Number(d.distanceKm);
+    if (!d.vehicleId) throw new HttpsError("invalid-argument", "vehicleId ausente.");
+    if (!distance || distance <= 0.01) throw new HttpsError("invalid-argument", "Distância inválida.");
+    if (distance > 3000) {
+      throw new HttpsError("invalid-argument", "Distância implausível para uma única viagem — verifique o GPS.");
+    }
+
+    const ctx = await getUserCtx(uid);
+    const vehicle = await loadVehicle(d.vehicleId);
+    await assertCanDrive(ctx, vehicle);
+    await assertPlate(vehicle, d.recognizedPlateText);
+
+    const {type: vehicleType, model} = await resolveVehicleType(vehicle);
+    if (!vehicleType) {
+      throw new HttpsError("failed-precondition", "Não foi possível determinar o tipo do veículo para calcular a emissão.");
+    }
+
+    const results = calculateTripEmissions(vehicleType, distance);
+    if (results.isEmission && !(results.co2EmittedKg > 0)) {
+      throw new HttpsError("failed-precondition", `Tipo de veículo sem fator de emissão cadastrado (${vehicleType}).`);
+    }
+
+    // Continuidade do hodômetro entre viagens do mesmo veículo (nunca bloqueia).
+    let continuity = null;
+    if (d.recognizedOdometerStartText) {
+      try {
+        const prior = await db.collection("trips").where("vehicleId", "==", vehicle.id)
+            .orderBy("endTime", "desc").limit(1).get();
+        if (!prior.empty) {
+          continuity = core.odometerContinuityReason(d.recognizedOdometerStartText, prior.docs[0].data().recognizedOdometerEnd);
+        }
+      } catch (e) {
+        log.error(`finalizeTrip: falha ao checar continuidade de hodômetro: ${e}`);
+      }
+    }
+
+    const nowMs = nowFn();
+    const startMs = core.toMs(d.startTime);
+    const endMs = core.toMs(d.endTime);
+    const tripStart = new Date(startMs ?? nowMs);
+    const tripEnd = new Date(endMs ?? nowMs);
+    const cross = core.crossCheckOdometer({
+      gpsKm: distance, startText: d.recognizedOdometerStartText, endText: d.recognizedOdometerEndText,
+    });
+    const clock = core.clockSkewReason(endMs, nowMs);
+    const flagReason = core.joinReasons([continuity, cross.reason, clock]);
+    const flaggedForReview = !!flagReason;
+
+    const route = core.downsampleRoute(d.routePoints).map(([lat, lng]) => ({lat, lng}));
+    const startOk = core.validCoord(d.startLat, d.startLng);
+    const endOk = core.validCoord(d.endLat, d.endLng);
+
+    const tripId = d.clientTripId ?
+      `${uid}_${String(d.clientTripId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 50)}` : null;
+    const tripRef = tripId ? db.collection("trips").doc(tripId) : db.collection("trips").doc();
+    const recipient = core.creditRecipient(vehicle, uid);
+
+    const out = await db.runTransaction(async (tx) => {
+      const existing = await tx.get(tripRef);
+      if (existing.exists) {
+        const e = existing.data();
+        return {
+          tripId: tripRef.id, duplicate: true,
+          co2EmittedKg: e.co2EmittedKg, co2SavedKg: e.co2SavedKg,
+          creditsEarned: e.creditsEarned, isEmission: (e.co2EmittedKg || 0) > 0 || !(e.co2SavedKg > 0),
+          flaggedForReview: e.flaggedForReview === true,
+        };
+      }
+      tx.set(tripRef, {
+        userId: uid,
+        vehicleId: vehicle.id,
+        vehicleType,
+        licensePlate: core.normPlate(vehicle.licensePlate),
+        vehicleName: vehicleDisplayName(vehicle, model),
+        driverName: ctx.name,
+        driverType: ctx.driverType,
+        thirdPartyCompany: ctx.thirdPartyCompany,
+        distanceKm: distance,
+        startTime: tripStart,
+        endTime: tripEnd,
+        durationMinutes: Math.max(0, Math.round((tripEnd - tripStart) / 60000)),
+        origin: d.origin || "Origem desconhecida",
+        destination: d.destination || "Destino desconhecido",
+        startLat: startOk ? Number(d.startLat) : null,
+        startLng: startOk ? Number(d.startLng) : null,
+        endLat: endOk ? Number(d.endLat) : null,
+        endLng: endOk ? Number(d.endLng) : null,
+        routePoints: route,
+        co2EmittedKg: results.co2EmittedKg,
+        co2SavedKg: results.co2SavedKg,
+        creditsEarned: results.creditsEarned,
+        createdAt: FieldValue.serverTimestamp(),
+        ...(ctx.companyId ? {companyId: ctx.companyId} : {}),
+        calculationMethod: "gps_server_verified",
+        plateImageURL: d.plateImageURL || null,
+        odometerStartImageURL: d.odometerStartImageURL || null,
+        odometerEndImageURL: d.odometerEndImageURL || null,
+        recognizedPlate: d.recognizedPlateText || null,
+        recognizedOdometerStart: d.recognizedOdometerStartText || null,
+        recognizedOdometerEnd: d.recognizedOdometerEndText || null,
+        odometerStartKm: cross.startKm,
+        odometerEndKm: cross.endKm,
+        odometerKm: cross.odometerKm,
+        flaggedForReview,
+        flagReason,
+      });
+      tx.delete(db.collection("active_trips").doc(uid));
+
+      if (results.creditsEarned > 0) {
+        tx.set(db.collection("wallets").doc(recipient), {
+          balance: FieldValue.increment(results.creditsEarned),
+          userId: recipient,
+        }, {merge: true});
+        tx.set(db.collection("users").doc(recipient).collection("transactions").doc(), {
+          userId: recipient,
+          amount: results.creditsEarned,
+          type: "credit_earned",
+          description: recipient === uid ? "Créditos por viagem sustentável" : "Créditos por viagem sustentável (veículo da empresa)",
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+      return {tripId: tripRef.id, ...results, flaggedForReview, duplicate: false};
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ cockpit
+
+  async function getFleetCockpit(request) {
+    const company = await requireCompany(request);
+    const range = RANGES.includes((request.data || {}).range) ? request.data.range : "month";
+    const now = nowFn();
+    const bounds = core.periodBounds(now);
+    const since = Math.min(bounds.month, bounds.day - 13 * core.DAY_MS);
+    const [ctx, trips, offsets] = await Promise.all([
+      loadFleetContext(company),
+      queryTrips(company.uid, since),
+      queryOffsets(company.uid, bounds.month),
+    ]);
+    addManagerAsDriver(company, ctx.drivers, trips, ctx.active);
+    return core.buildCockpit({
+      trips, active: ctx.active, vehicles: ctx.vehicles, drivers: ctx.drivers, offsets, now, range,
+    });
+  }
+
+  async function getFleetTrips(request) {
+    const company = await requireCompany(request);
+    const d = request.data || {};
+    const now = nowFn();
+    const bounds = core.periodBounds(now);
+    const fromMs = core.toMs(d.fromMs) ?? bounds[RANGES.includes(d.range) ? d.range : "month"];
+    const toMsV = core.toMs(d.toMs) ?? now + core.DAY_MS;
+    const limit = Math.min(Math.max(parseInt(d.limit, 10) || 100, 1), MAX_TRIPS_LIST);
+
+    const [ctx, trips] = await Promise.all([loadFleetContext(company), queryTrips(company.uid, fromMs)]);
+    addManagerAsDriver(company, ctx.drivers, trips, ctx.active);
+    const drivers = new Map(ctx.drivers.map((x) => [x.id, x]));
+    const vehicles = new Map(ctx.vehicles.map((x) => [x.id, x]));
+
+    let rows = trips.map((t) => {
+      const n = core.normalizeTrip(t);
+      const drv = drivers.get(t.userId) || {};
+      const veh = vehicles.get(t.vehicleId) || {};
+      return {
+        id: t.id,
+        driverId: t.userId,
+        driverName: t.driverName || drv.fullName || "Motorista",
+        driverType: t.driverType || drv.driverType || "own",
+        thirdPartyCompany: t.thirdPartyCompany || drv.thirdPartyCompany || null,
+        vehicleId: t.vehicleId,
+        plate: t.licensePlate || veh.licensePlate || t.recognizedPlate || "",
+        vehicleName: t.vehicleName || veh.name || "",
+        origin: t.origin || "",
+        destination: t.destination || "",
+        startMs: n.startMs,
+        endMs: n.endMs,
+        durationMinutes: t.durationMinutes ?? (n.startMs && n.endMs ? Math.round((n.endMs - n.startMs) / 60000) : null),
+        distanceKm: Math.round(n.km * 100) / 100,
+        odometerKm: t.odometerKm ?? null,
+        odometerStart: t.recognizedOdometerStart || null,
+        odometerEnd: t.recognizedOdometerEnd || null,
+        co2Kg: Math.round(n.co2Kg * 100) / 100,
+        co2SavedKg: Math.round(n.co2SavedKg * 100) / 100,
+        flagged: n.flagged,
+        flagReason: t.flagReason || null,
+        plateImageURL: t.plateImageURL || null,
+        odometerStartImageURL: t.odometerStartImageURL || null,
+        odometerEndImageURL: t.odometerEndImageURL || null,
+        hasRoute: Array.isArray(t.routePoints) && t.routePoints.length > 1,
+      };
+    }).filter((r) => r.endMs !== null && r.endMs >= fromMs && r.endMs <= toMsV);
+
+    if (d.driverId) rows = rows.filter((r) => r.driverId === d.driverId);
+    if (d.vehicleId) rows = rows.filter((r) => r.vehicleId === d.vehicleId);
+    if (d.onlyFlagged === true) rows = rows.filter((r) => r.flagged);
+    if (d.driverType && core.DRIVER_TYPES.includes(d.driverType)) rows = rows.filter((r) => r.driverType === d.driverType);
+
+    rows.sort((a, b) => b.endMs - a.endMs);
+    return {total: rows.length, truncated: rows.length > limit, trips: rows.slice(0, limit)};
+  }
+
+  // ------------------------------------------------------------- motoristas
+
+  async function updateDriver(request) {
+    const company = await requireCompany(request);
+    const d = request.data || {};
+    if (!d.driverId) throw new HttpsError("invalid-argument", "driverId ausente.");
+    const ref = db.collection("users").doc(String(d.driverId));
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().companyId !== company.uid) {
+      throw new HttpsError("permission-denied", "Esse motorista não pertence à sua empresa.");
+    }
+    const patch = {};
+    if (typeof d.active === "boolean") patch.driverActive = d.active;
+    if (d.driverType !== undefined) {
+      if (!core.DRIVER_TYPES.includes(d.driverType)) throw new HttpsError("invalid-argument", "Tipo de motorista inválido.");
+      patch.driverType = d.driverType;
+    }
+    if (d.thirdPartyCompany !== undefined) patch.thirdPartyCompany = String(d.thirdPartyCompany || "").slice(0, 80) || null;
+    if (d.phone !== undefined) patch.phone = String(d.phone || "").slice(0, 25) || null;
+    if (Object.keys(patch).length === 0) throw new HttpsError("invalid-argument", "Nada para atualizar.");
+    await ref.update(patch);
+    if (patch.driverActive === false) {
+      await db.collection("active_trips").doc(String(d.driverId)).delete();
+    }
+    return {ok: true};
+  }
+
+  return {startTrip, pingTrip, cancelTrip, finalizeTrip, getFleetCockpit, getFleetTrips, updateDriver, _helpers: {
+    getUserCtx, assertCanDrive, queryTrips,
+  }};
+}
+
+function createFleetFunctions(deps) {
+  const h = createFleetHandlers(deps);
+  const wrap = (fn) => onCall(OPTS, (req) => fn(req));
+  return {
+    startTrip: wrap(h.startTrip),
+    pingTrip: onCall({...OPTS, memory: "256MiB"}, (req) => h.pingTrip(req)),
+    cancelTrip: wrap(h.cancelTrip),
+    finalizeTrip: wrap(h.finalizeTrip),
+    getFleetCockpit: wrap(h.getFleetCockpit),
+    getFleetTrips: wrap(h.getFleetTrips),
+    updateDriver: wrap(h.updateDriver),
+  };
+}
+
+module.exports = {createFleetHandlers, createFleetFunctions};

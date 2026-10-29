@@ -13,7 +13,7 @@ class CompanyVehicleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Cadastre um Veículo', style: GoogleFonts.rajdhani(fontWeight: FontWeight.w600)),
+        title: Text('Cadastre um Veículo (opcional)', style: GoogleFonts.rajdhani(fontWeight: FontWeight.w600)),
         backgroundColor: Colors.grey[900],
         automaticallyImplyLeading: false, // Impede o usuário de voltar
       ),
@@ -21,6 +21,8 @@ class CompanyVehicleScreen extends StatelessWidget {
       body: VehicleFormWidget(
         userId: user.uid,
         accountType: 'PJ', // Indica que é um fluxo de cadastro PJ
+        // O veículo pode ser cadastrado depois, na aba Veículos.
+        onSkip: () => Navigator.of(context).popUntil((route) => route.isFirst),
       ),
     );
   }

@@ -5,6 +5,7 @@
 // fora do app — que o comprador realmente pagou o vendedor, antes de
 // liberar a transferência de coin de verdade.
 
+import 'package:carbon/services/wallet_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -39,7 +40,7 @@ class _AdminP2PPurchasesScreenState extends State<AdminP2PPurchasesScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Erro ao confirmar: $e"),
+            content: Text("Erro ao confirmar: ${p2pErrorMessage(e)}"),
             backgroundColor: Colors.redAccent));
       }
     } finally {
@@ -92,7 +93,7 @@ class _AdminP2PPurchasesScreenState extends State<AdminP2PPurchasesScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Erro ao rejeitar: $e"),
+            content: Text("Erro ao rejeitar: ${p2pErrorMessage(e)}"),
             backgroundColor: Colors.redAccent));
       }
     } finally {
@@ -113,7 +114,6 @@ class _AdminP2PPurchasesScreenState extends State<AdminP2PPurchasesScreen> {
         stream: FirebaseFirestore.instance
             .collection('pending_p2p_purchases')
             .where('status', isEqualTo: 'pending_admin_approval')
-            .orderBy('createdAt', descending: false)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -124,7 +124,14 @@ class _AdminP2PPurchasesScreenState extends State<AdminP2PPurchasesScreen> {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final docs = snapshot.data!.docs;
+          // Ordena aqui (mais antigo primeiro): assim a fila não depende de índice composto.
+          final docs = [...snapshot.data!.docs]..sort((a, b) {
+              final ta = (a.data() as Map)['createdAt'];
+              final tb = (b.data() as Map)['createdAt'];
+              final ma = ta is Timestamp ? ta.millisecondsSinceEpoch : 0;
+              final mb = tb is Timestamp ? tb.millisecondsSinceEpoch : 0;
+              return ma.compareTo(mb);
+            });
           if (docs.isEmpty) {
             return const Center(
               child: Text("Nenhum pedido pendente no momento.",
@@ -168,10 +175,10 @@ class _AdminP2PPurchasesScreenState extends State<AdminP2PPurchasesScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text("Vendedor: ${data['sellerId']}",
+                      Text("Vendedor: ${data['sellerName'] ?? '-'}  (${data['sellerId']})",
                           style: const TextStyle(
                               color: Colors.white54, fontSize: 12)),
-                      Text("Comprador: ${data['buyerId']}",
+                      Text("Comprador: ${data['buyerName'] ?? '-'}  (${data['buyerId']})",
                           style: const TextStyle(
                               color: Colors.white54, fontSize: 12)),
                       if (createdAt != null)

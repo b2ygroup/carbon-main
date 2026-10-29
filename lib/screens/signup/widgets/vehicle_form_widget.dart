@@ -1,6 +1,5 @@
 // lib/screens/signup/widgets/vehicle_form_widget.dart
 
-import 'package:carbon/screens/dashboard_screen.dart';
 import 'package:carbon/services/fipe_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -13,11 +12,16 @@ class VehicleFormWidget extends StatefulWidget {
   final String accountType; // 'PF' ou 'PJ'
   final VoidCallback? onPreviousPage; // Para o fluxo PF
 
+  /// Quando informado, mostra o botão "Cadastrar veículo depois" e o
+  /// cadastro do veículo deixa de ser obrigatório para concluir a conta.
+  final VoidCallback? onSkip;
+
   const VehicleFormWidget({
     super.key,
     required this.userId,
     required this.accountType,
     this.onPreviousPage,
+    this.onSkip,
   });
 
   @override
@@ -56,6 +60,12 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
   Map<String, dynamic>? _selectedModelData;
   List<String> _makes = [];
   List<Map<String, dynamic>> _models = [];
+  // Marca/modelo/ano digitados quando não existem no catálogo.
+  String? _customMake;
+  String? _customModel;
+  int? _customYear;
+  bool get _hasCustom =>
+      _customMake != null && _customModel != null && _customYear != null;
   bool _isFetchingMakes = false;
   bool _isFetchingModels = false;
 
@@ -77,6 +87,20 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
     'hybrid': 'Híbrido',
     'kerosene': 'Querosene (Aviação)',
   };
+
+  // Combustíveis que fazem sentido para cada categoria.
+  Map<String, String> get _fuelOptions {
+    const byCategory = <String, List<String>>{
+      'Carro': ['gasoline', 'alcohol', 'flex', 'diesel', 'electric', 'hybrid', 'gnv'],
+      'Moto': ['gasoline', 'alcohol', 'flex', 'electric'],
+      'Caminhao': ['diesel', 'gnv', 'electric'],
+      'Onibus': ['diesel', 'electric'],
+      'Barco': ['gasoline', 'diesel'],
+      'Aviao': ['kerosene', 'gasoline'],
+    };
+    final keys = byCategory[_selectedCategory] ?? _fuelTypes.keys.toList();
+    return {for (final k in keys) k: _fuelTypes[k] ?? k};
+  }
 
   static const Color primaryColor = Color(0xFF00BFFF);
   static const Color secondaryColor = Color(0xFF00FFFF);
@@ -199,32 +223,67 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
 
   Future<void> _fetchMakes() async {
     if (_selectedCategory == null || _selectedFuel == null) return;
+    final category = _selectedCategory!;
+    final fuel = _selectedFuel!;
     setState(() {
       _isFetchingMakes = true;
       _makes = [];
       _selectedMake = null;
       _models = [];
       _selectedModelId = null;
+      _selectedModelData = null;
+      _customMake = null;
+      _customModel = null;
+      _customYear = null;
     });
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('vehicle_models')
-          .where('category', isEqualTo: _selectedCategory)
-          .where('fuel', isEqualTo: _selectedFuel)
-          .get();
+      final db = FirebaseFirestore.instance;
+      var makes = <String>[];
 
-      final makes = snapshot.docs
-          .map((doc) => doc.data()['make'] as String)
-          .toSet()
-          .toList();
-      makes.sort();
+      // 1) lista pronta (1 leitura) gerada pelo script de catálogo
+      try {
+        final meta =
+            await db.collection('vehicle_catalog_makes').doc('${category}__$fuel').get();
+        final list = meta.data()?['makes'];
+        if (list is List) makes = list.map((e) => e.toString()).toList();
+      } catch (_) {}
+
+      // 2) consulta pelos combustíveis aceitos pelo modelo
+      if (makes.isEmpty) {
+        final snap = await db
+            .collection('vehicle_models')
+            .where('category', isEqualTo: category)
+            .where('fuels', arrayContains: fuel)
+            .get();
+        makes = snap.docs
+            .map((d) => (d.data()['make'] ?? '').toString())
+            .where((m) => m.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+
+      // 3) catálogo antigo (campo "fuel")
+      if (makes.isEmpty) {
+        final snap = await db
+            .collection('vehicle_models')
+            .where('category', isEqualTo: category)
+            .where('fuel', isEqualTo: fuel)
+            .get();
+        makes = snap.docs
+            .map((d) => (d.data()['make'] ?? '').toString())
+            .where((m) => m.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+      makes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
       if (mounted) {
         setState(() => _makes = makes);
         if (makes.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Nenhuma marca encontrada para esta combinação.'),
+                content: Text(
+                    'Ainda não temos marcas para este combustível. Use "informar marca e modelo" abaixo.'),
                 backgroundColor: Colors.orangeAccent),
           );
         }
@@ -252,18 +311,36 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
       _selectedModelId = null;
     });
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('vehicle_models')
-          .where('category', isEqualTo: _selectedCategory)
-          .where('fuel', isEqualTo: _selectedFuel)
-          .where('make', isEqualTo: _selectedMake)
-          .orderBy('model')
-          .get();
-      final models = snapshot.docs.map((doc) {
+      final db = FirebaseFirestore.instance;
+      var docs = (await db
+              .collection('vehicle_models')
+              .where('category', isEqualTo: _selectedCategory)
+              .where('fuels', arrayContains: _selectedFuel)
+              .where('make', isEqualTo: _selectedMake)
+              .get())
+          .docs;
+      if (docs.isEmpty) {
+        docs = (await db
+                .collection('vehicle_models')
+                .where('category', isEqualTo: _selectedCategory)
+                .where('fuel', isEqualTo: _selectedFuel)
+                .where('make', isEqualTo: _selectedMake)
+                .get())
+            .docs;
+      }
+      final models = docs.map((doc) {
         final data = doc.data();
         data['id'] = doc.id;
         return data;
-      }).toList();
+      }).toList()
+        ..sort((a, b) {
+          final byModel = (a['model'] ?? '')
+              .toString()
+              .toLowerCase()
+              .compareTo((b['model'] ?? '').toString().toLowerCase());
+          if (byModel != 0) return byModel;
+          return ((b['year'] as num?) ?? 0).compareTo((a['year'] as num?) ?? 0);
+        });
       if (mounted) setState(() => _models = models);
     } catch (e) {
       if (mounted) {
@@ -289,6 +366,9 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
       _models = [];
       _selectedModelId = null;
       _selectedModelData = null;
+      _customMake = null;
+      _customModel = null;
+      _customYear = null;
       _makes = [];
     });
     if (!_fipeManualOverride) {
@@ -316,7 +396,7 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
         return;
       }
     } else {
-      if (_selectedModelId == null || _selectedModelData == null) {
+      if (!_hasCustom && (_selectedModelId == null || _selectedModelData == null)) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: const Text('Verifique os dados do veículo.'),
             backgroundColor: errorColor));
@@ -347,9 +427,22 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
         });
         modelId = response.data['modelId'] as String;
         year = _fipeDetail?.anoModelo ?? fallbackYear;
+      } else if (_hasCustom && _selectedModelId == null) {
+        final callable =
+            FirebaseFunctions.instanceFor(region: 'southamerica-east1')
+                .httpsCallable('ensureFipeVehicleModel');
+        final response = await callable.call<Map<Object?, Object?>>({
+          'make': _customMake,
+          'model': _customModel,
+          'year': _customYear,
+          'category': _selectedCategory,
+          'fuelKey': _selectedFuel,
+        });
+        modelId = response.data['modelId'] as String;
+        year = _customYear!;
       } else {
         modelId = _selectedModelId!;
-        year = _selectedModelData!['year'] as int;
+        year = (_selectedModelData!['year'] as num).toInt();
       }
 
       final registerCallable =
@@ -363,15 +456,24 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
         'nickname': _nicknameController.text.trim().isNotEmpty
             ? _nicknameController.text.trim()
             : null,
+        // combustível que o veículo realmente usa (define o fator de emissão)
+        if ((_usesFipe
+                ? (_manualFuelOverride ??
+                    _mapFipeFuelToFuelKey(_fipeDetail?.combustivel))
+                : _selectedFuel) !=
+            null)
+          'fuel': _usesFipe
+              ? (_manualFuelOverride ??
+                  _mapFipeFuelToFuelKey(_fipeDetail?.combustivel))
+              : _selectedFuel,
       });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Veículo cadastrado com sucesso! Bem-vindo(a)!'),
             backgroundColor: Colors.green));
-        Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (context) => const DashboardScreen()),
-            (route) => false);
+        // Volta ao AuthGate, que abre a casca de segmentos.
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
       if (mounted) {
@@ -463,6 +565,9 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
                   _selectedMake = null;
                   _selectedModelId = null;
                   _selectedModelData = null;
+                  _customMake = null;
+                  _customModel = null;
+                  _customYear = null;
                   _makes = [];
                   _models = [];
                 });
@@ -529,6 +634,14 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
                         foregroundColor: Colors.black87,
                         padding: const EdgeInsets.symmetric(vertical: 15)),
                   ),
+            if (widget.onSkip != null && !_isLoading) ...[
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: widget.onSkip,
+                child: const Text('Cadastrar veículo depois',
+                    style: TextStyle(color: Colors.white70)),
+              ),
+            ],
           ],
         ),
       ),
@@ -727,13 +840,14 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
   List<Widget> _buildManualFields() {
     return [
       DropdownButtonFormField<String>(
+        key: ValueKey('fuel_${_selectedCategory}_$_fipeManualOverride'),
         initialValue: _selectedFuel,
         hint: const Text('Selecione o Combustível *'),
         style: const TextStyle(color: textColor),
         dropdownColor: Colors.grey[850],
         decoration: _inputDecoration(
             labelText: 'Combustível*', prefixIcon: Icons.local_gas_station),
-        items: _fuelTypes.entries
+        items: _fuelOptions.entries
             .map((entry) =>
                 DropdownMenuItem(value: entry.key, child: Text(entry.value)))
             .toList(),
@@ -747,13 +861,14 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
       ),
       const SizedBox(height: 15),
       DropdownButtonFormField<String>(
+        key: ValueKey('make_${_selectedCategory}_$_selectedFuel'),
         initialValue: _selectedMake,
         hint: Text(_isFetchingMakes
             ? 'A carregar...'
             : (_selectedFuel == null
                 ? 'Selecione o combustível'
                 : (_makes.isEmpty
-                    ? 'Nenhuma marca encontrada'
+                    ? 'Nenhuma marca encontrada — use "informar" abaixo'
                     : 'Selecione a Marca *'))),
         style: const TextStyle(color: textColor),
         dropdownColor: Colors.grey[850],
@@ -768,14 +883,19 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
                 setState(() {
                   _selectedMake = value;
                   _selectedModelId = null;
+                  _selectedModelData = null;
+                  _customMake = null;
+                  _customModel = null;
+                  _customYear = null;
                   _models = [];
                 });
                 if (value != null) _fetchModels();
               },
-        validator: (v) => v == null ? 'Obrigatório' : null,
+        validator: (v) => (v == null && !_hasCustom) ? 'Obrigatório' : null,
       ),
       const SizedBox(height: 15),
       DropdownButtonFormField<String>(
+        key: ValueKey('model_${_selectedCategory}_${_selectedFuel}_$_selectedMake'),
         initialValue: _selectedModelId,
         hint: _isFetchingModels
             ? const Text('A carregar...')
@@ -806,8 +926,122 @@ class _VehicleFormWidgetState extends State<VehicleFormWidget> {
                   });
                 }
               },
-        validator: (v) => v == null ? 'Obrigatório' : null,
+        validator: (v) => (v == null && !_hasCustom) ? 'Obrigatório' : null,
       ),
+      if (_selectedFuel != null) ...[
+        if (_hasCustom)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.greenAccent, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Informado: $_customMake $_customModel ($_customYear)',
+                      style: const TextStyle(color: textColor, fontSize: 13.5)),
+                ),
+                IconButton(
+                  tooltip: 'Remover',
+                  icon: const Icon(Icons.close, size: 18, color: Colors.white54),
+                  onPressed: () => setState(() {
+                    _customMake = null;
+                    _customModel = null;
+                    _customYear = null;
+                  }),
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _isLoading ? null : _typeCustomModel,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(_makes.isEmpty && !_isFetchingMakes
+                ? 'Informar marca e modelo'
+                : 'Não achei minha marca/modelo — informar'),
+            style: TextButton.styleFrom(foregroundColor: secondaryColor),
+          ),
+        ),
+      ],
     ];
+  }
+
+  // Quando a marca/modelo não está no catálogo: o usuário digita e o servidor
+  // cria o modelo com o combustível escolhido (nunca bloqueia o cadastro).
+  Future<void> _typeCustomModel() async {
+    final makeController = TextEditingController(text: _selectedMake ?? '');
+    final modelController = TextEditingController();
+    final yearController = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: const Text('Informar marca e modelo',
+            style: TextStyle(color: textColor)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: makeController,
+                style: const TextStyle(color: textColor),
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                    labelText: 'Marca', labelStyle: TextStyle(color: labelColor)),
+              ),
+              TextField(
+                controller: modelController,
+                style: const TextStyle(color: textColor),
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                    labelText: 'Modelo (ex.: Uno Mille 1.0)',
+                    labelStyle: TextStyle(color: labelColor)),
+              ),
+              TextField(
+                controller: yearController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                style: const TextStyle(color: textColor),
+                decoration: InputDecoration(
+                    labelText: 'Ano',
+                    counterText: '',
+                    labelStyle: TextStyle(color: labelColor)),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text('Cancelar', style: TextStyle(color: labelColor))),
+          ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Usar')),
+        ],
+      ),
+    );
+    final mk = makeController.text.trim();
+    final md = modelController.text.trim();
+    final yr = int.tryParse(yearController.text.trim());
+    makeController.dispose();
+    modelController.dispose();
+    yearController.dispose();
+    if (ok != true) return;
+    if (mk.length < 2 || md.isEmpty || yr == null || yr < 1950 || yr > 2030) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Informe marca, modelo e um ano válido.'),
+            backgroundColor: Colors.orangeAccent));
+      }
+      return;
+    }
+    setState(() {
+      _customMake = mk;
+      _customModel = md;
+      _customYear = yr;
+      _selectedModelId = null;
+      _selectedModelData = null;
+    });
   }
 }

@@ -1,7 +1,9 @@
 // lib/screens/segments/segment_picker_screen.dart
+import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/services/segment_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
 class SegmentPickerScreen extends StatefulWidget {
   final List<String> initial;
@@ -60,6 +62,7 @@ class _SegmentPickerScreenState extends State<SegmentPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isCompany = context.watch<UserProvider>().accountType == 'PJ';
     final count = _selected.length;
     final hint = count == 0
         ? 'Escolha ao menos uma opção.'
@@ -98,7 +101,12 @@ class _SegmentPickerScreenState extends State<SegmentPickerScreen> {
                         color: Colors.white60, fontSize: 14.5, height: 1.4),
                   ),
                   const SizedBox(height: 22),
-                  ...SegmentCatalog.all.map((info) => Padding(
+                  ...SegmentCatalog.all
+                      .where((info) =>
+                          info.key != 'inventory' ||
+                          isCompany ||
+                          _selected.contains('inventory'))
+                      .map((info) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _SegmentCard(
                           info: info,

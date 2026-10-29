@@ -1,0 +1,80 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Cada usuário só pode enviar/ler as próprias fotos de verificação de
+    // viagem (placa, hodômetro inicial e final), na pasta com o próprio
+    // uid — o mesmo padrão de caminho que o app já usa pra montar a URL.
+    match /trip_verification_images/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if false;
+    }
+
+    // Evidências do inventário de emissões da empresa (PDF ou imagem): cada
+    // empresa envia e lê só os próprios arquivos, na pasta com o próprio uid.
+    // Documentos do dossiê de auditoria (notas, faturas, MTR, laudos, planilhas):
+    // cada empresa envia e lê só os próprios arquivos. O servidor calcula o hash
+    // e registra o documento; apagar só é possível pela função removeAuditDocument.
+    match /audit_docs/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.size < 20 * 1024 * 1024
+                    && (request.resource.contentType.matches('image/.*')
+                        || request.resource.contentType == 'application/pdf'
+                        || request.resource.contentType == 'text/csv'
+                        || request.resource.contentType == 'text/xml'
+                        || request.resource.contentType == 'application/xml'
+                        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      allow update, delete: if false;
+    }
+
+    // Foto de perfil (pessoa ou empresa): só o dono envia e lê o próprio arquivo.
+    match /profile_photos/{userId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /emission_evidence/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 15 * 1024 * 1024
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType == 'application/pdf');
+      allow delete: if false;
+    }
+
+    // Comprovante de destinação de reciclagem (MTR, CDF ou nota fiscal): cada
+    // usuário envia e lê só os próprios arquivos, na pasta com o próprio uid.
+    match /recycling_documents/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if false;
+    }
+
+    // Download público do APK de teste (só leitura). Quem envia o arquivo é o
+    // script publish_apk.sh, com credencial de administrador, que ignora as regras.
+    match /downloads/{fileName} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Tudo mais fica negado por padrão (comportamento já existente, mas
+    // deixado explícito aqui pra clareza).
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "libraryId": "br-referencia-2026",
+  "status": "em validação",
+  "retrievedAt": "2026-10-29",
+  "note": "Somente valores que foram conferidos em publicação que cita o MCTI. Nenhum número foi digitado de memória. Antes de usar em inventário que irá a verificador, confira na fonte primária (SIRENE/MCTI) e registre a versão usada.",
+  "entries": [
+    {
+      "id": "br_sin_2023_anual",
+      "label": "Rede elétrica brasileira (SIN) — média anual 2023",
+      "categoryId": "s2_localizacao",
+      "activityUnit": "kWh",
+      "kgCO2ePerUnit": 0.0385,
+      "vintage": "2023",
+      "basis": "Fator médio do Sistema Interligado Nacional, abordagem por localização (38,5 kg CO2/MWh)",
+      "sourceName": "MCTI — fator médio de emissão do SIN",
+      "confirmedVia": "https://cenarioenergia.com.br/2024/02/15/emissoes-de-co2-na-geracao-de-energia-atingem-minima-em-onze-anos-no-brasil/",
+      "caveat": "Valor anual de 2023. Para a fatura do mês, prefira o fator do mês correspondente."
+    },
+    {
+      "id": "br_sin_2025_01",
+      "label": "Rede elétrica brasileira (SIN) — janeiro/2025",
+      "categoryId": "s2_localizacao",
+      "activityUnit": "kWh",
+      "kgCO2ePerUnit": 0.0237,
+      "vintage": "2025-01",
+      "basis": "Fator médio mensal do SIN (23,7 kg CO2/MWh)",
+      "sourceName": "MCTI — SIRENE, fator médio mensal do SIN",
+      "confirmedVia": "https://cenarioenergia.com.br/2025/06/13/brasil-reduz-intensidade-de-carbono-na-geracao-eletrica-com-inclusao-de-novas-renovaveis-na-base-de-calculo-oficial/",
+      "caveat": "A partir de 2025 a base do MCTI inclui usinas solares, eólicas e de biomassa; não é diretamente comparável com anos anteriores."
+    },
+    {
+      "id": "br_sin_2025_02",
+      "label": "Rede elétrica brasileira (SIN) — fevereiro/2025",
+      "categoryId": "s2_localizacao",
+      "activityUnit": "kWh",
+      "kgCO2ePerUnit": 0.0248,
+      "vintage": "2025-02",
+      "basis": "Fator médio mensal do SIN (24,8 kg CO2/MWh)",
+      "sourceName": "MCTI — SIRENE, fator médio mensal do SIN",
+      "confirmedVia": "https://cenarioenergia.com.br/2025/06/13/brasil-reduz-intensidade-de-carbono-na-geracao-eletrica-com-inclusao-de-novas-renovaveis-na-base-de-calculo-oficial/",
+      "caveat": "A partir de 2025 a base do MCTI inclui usinas solares, eólicas e de biomassa; não é diretamente comparável com anos anteriores."
+    },
+    {
+      "id": "br_sin_2025_03",
+      "label": "Rede elétrica brasileira (SIN) — março/2025",
+      "categoryId": "s2_localizacao",
+      "activityUnit": "kWh",
+      "kgCO2ePerUnit": 0.0215,
+      "vintage": "2025-03",
+      "basis": "Fator médio mensal do SIN (21,5 kg CO2/MWh)",
+      "sourceName": "MCTI — SIRENE, fator médio mensal do SIN",
+      "confirmedVia": "https://cenarioenergia.com.br/2025/06/13/brasil-reduz-intensidade-de-carbono-na-geracao-eletrica-com-inclusao-de-novas-renovaveis-na-base-de-calculo-oficial/",
+      "caveat": "A partir de 2025 a base do MCTI inclui usinas solares, eólicas e de biomassa; não é diretamente comparável com anos anteriores."
+    },
+    {
+      "id": "br_sin_2025_04",
+      "label": "Rede elétrica brasileira (SIN) — abril/2025",
+      "categoryId": "s2_localizacao",
+      "activityUnit": "kWh",
+      "kgCO2ePerUnit": 0.0289,
+      "vintage": "2025-04",
+      "basis": "Fator médio mensal do SIN (28,9 kg CO2/MWh)",
+      "sourceName": "MCTI — SIRENE, fator médio mensal do SIN",
+      "confirmedVia": "https://cenarioenergia.com.br/2025/06/13/brasil-reduz-intensidade-de-carbono-na-geracao-eletrica-com-inclusao-de-novas-renovaveis-na-base-de-calculo-oficial/",
+      "caveat": "A partir de 2025 a base do MCTI inclui usinas solares, eólicas e de biomassa; não é diretamente comparável com anos anteriores."
+    }
+  ],
+  "pendingFromSpecialist": [
+    "Fatores médios do SIN de maio/2025 em diante e média anual 2024 e 2025 (SIRENE/MCTI)",
+    "Combustíveis estacionários e móveis (diesel, gasolina, etanol, GLP, gás natural) — Programa Brasileiro GHG Protocol, ferramenta de cálculo vigente",
+    "Alumínio reciclado e primário com dado de fornecedor brasileiro (fundição com hidrelétrica)",
+    "Gases fugitivos e refrigerantes: GWP do AR5/AR6 adotado e justificativa"
+  ]
+}

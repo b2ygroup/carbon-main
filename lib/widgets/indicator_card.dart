@@ -12,6 +12,9 @@ class IndicatorCard extends StatelessWidget {
   final Widget? actionButton;
   final bool isLoading;
 
+  /// Quando informado, o card inteiro é clicável (abre o detalhe do indicador).
+  final VoidCallback? onTap;
+
   const IndicatorCard({
     super.key,
     required this.title,
@@ -20,6 +23,7 @@ class IndicatorCard extends StatelessWidget {
     required this.accentColor,
     this.actionButton,
     this.isLoading = false,
+    this.onTap,
   });
 
   @override
@@ -48,7 +52,11 @@ class IndicatorCard extends StatelessWidget {
               Border.all(color: accentColor.withValues(alpha: 0.8), width: 1.5),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Padding(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,6 +76,9 @@ class IndicatorCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (onTap != null)
+                    Icon(Icons.chevron_right,
+                        color: accentColor.withValues(alpha: 0.9), size: 18),
                 ],
               ),
               Expanded(
@@ -92,6 +103,8 @@ class IndicatorCard extends StatelessWidget {
                 )
               ],
             ],
+          ),
+            ),
           ),
         ),
       ),

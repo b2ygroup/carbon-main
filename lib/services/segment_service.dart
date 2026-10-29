@@ -63,6 +63,36 @@ class SegmentCatalog {
       selectedIcon: Icons.forest,
       color: Colors.greenAccent,
     ),
+    SegmentInfo(
+      key: 'flight',
+      title: 'Voos e viagens aéreas',
+      navLabel: 'Voos',
+      description:
+          'Leia o cartão de embarque, meça a emissão do voo e compense com B2Y Coin.',
+      icon: Icons.flight_takeoff_outlined,
+      selectedIcon: Icons.flight_takeoff,
+      color: Colors.lightBlueAccent,
+    ),
+    SegmentInfo(
+      key: 'recycling',
+      title: 'Reciclagem',
+      navLabel: 'Reciclagem',
+      description:
+          'Envie o comprovante de destinação (MTR, CDF ou nota fiscal) e acompanhe a análise.',
+      icon: Icons.recycling_outlined,
+      selectedIcon: Icons.recycling,
+      color: Color(0xFFFFC107),
+    ),
+    SegmentInfo(
+      key: 'inventory',
+      title: 'Inventário e compensação',
+      navLabel: 'Inventário',
+      description:
+          'Registre as emissões da empresa por escopo, exporte o relatório e compense com B2Y Coin.',
+      icon: Icons.fact_check_outlined,
+      selectedIcon: Icons.fact_check,
+      color: Colors.tealAccent,
+    ),
   ];
 
   static SegmentInfo byKey(String key) => all.firstWhere((s) => s.key == key);

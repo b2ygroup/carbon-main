@@ -6,6 +6,7 @@
 // independente. A B2Y Carbon NÃO audita nem certifica.
 
 import 'package:carbon/screens/inventory/audit_service.dart';
+import 'package:carbon/screens/inventory/company_context.dart';
 import 'package:carbon/screens/inventory/inventory_dossier.dart';
 import 'package:carbon/screens/inventory/inventory_models.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -39,6 +40,7 @@ class InventoryAuditScreen extends StatelessWidget {
       return const Scaffold(
           body: Center(child: Text('Faça login para continuar.')));
     }
+    final company = CompanyContext.current;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -60,9 +62,9 @@ class InventoryAuditScreen extends StatelessWidget {
         ),
         body: TabBarView(
           children: [
-            _ValidationTab(uid: user.uid, year: year),
-            _DocumentsTab(uid: user.uid, year: year),
-            _TrailTab(uid: user.uid),
+            _ValidationTab(uid: company.companyId, year: year, company: company),
+            _DocumentsTab(uid: company.companyId, year: year, company: company),
+            _TrailTab(uid: company.companyId),
           ],
         ),
       ),
@@ -77,7 +79,9 @@ class InventoryAuditScreen extends StatelessWidget {
 class _ValidationTab extends StatefulWidget {
   final String uid;
   final int year;
-  const _ValidationTab({required this.uid, required this.year});
+  final ActiveCompany company;
+  const _ValidationTab(
+      {required this.uid, required this.year, required this.company});
 
   @override
   State<_ValidationTab> createState() => _ValidationTabState();
@@ -335,6 +339,29 @@ class _ValidationTabState extends State<_ValidationTab> {
           ),
         ),
         const SizedBox(height: 14),
+        if (!widget.company.canValidate)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withAlpha(10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Row(children: [
+              const Icon(Icons.visibility_outlined,
+                  color: Colors.white54, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Perfil ${widget.company.roleLabel}: você consulta o dossiê e a trilha, mas não roda a pré-validação.',
+                  style: const TextStyle(
+                      color: Colors.white60, fontSize: 12.5, height: 1.4),
+                ),
+              ),
+            ]),
+          ),
+        if (widget.company.canValidate)
         ElevatedButton.icon(
           onPressed: busy ? null : _run,
           icon: _running
@@ -382,6 +409,7 @@ class _ValidationTabState extends State<_ValidationTab> {
               padding: const EdgeInsets.symmetric(vertical: 14)),
         ),
         const SizedBox(height: 10),
+        if (widget.company.canSubmit)
         OutlinedButton.icon(
           onPressed: busy ? null : _submit,
           icon: _submitting
@@ -397,9 +425,11 @@ class _ValidationTabState extends State<_ValidationTab> {
               padding: const EdgeInsets.symmetric(vertical: 14)),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'O envio só é liberado quando não há erros na pré-validação.',
-          style: TextStyle(color: Colors.white38, fontSize: 12),
+        Text(
+          widget.company.canSubmit
+              ? 'O envio só é liberado quando não há erros na pré-validação.'
+              : 'O envio para verificação é feito por quem tem a permissão de aprovar e enviar.',
+          style: const TextStyle(color: Colors.white38, fontSize: 12),
         ),
       ],
     );
@@ -413,7 +443,9 @@ class _ValidationTabState extends State<_ValidationTab> {
 class _DocumentsTab extends StatefulWidget {
   final String uid;
   final int year;
-  const _DocumentsTab({required this.uid, required this.year});
+  final ActiveCompany company;
+  const _DocumentsTab(
+      {required this.uid, required this.year, required this.company});
 
   @override
   State<_DocumentsTab> createState() => _DocumentsTabState();
@@ -645,10 +677,11 @@ class _DocumentsTabState extends State<_DocumentsTab> {
               }
               if (v == 'remove') _remove(d);
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'open', child: Text('Abrir')),
-              PopupMenuItem(value: 'copy', child: Text('Copiar hash')),
-              PopupMenuItem(value: 'remove', child: Text('Remover')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'open', child: Text('Abrir')),
+              const PopupMenuItem(value: 'copy', child: Text('Copiar hash')),
+              if (widget.company.canDocuments)
+                const PopupMenuItem(value: 'remove', child: Text('Remover')),
             ],
           ),
         ],
@@ -660,7 +693,9 @@ class _DocumentsTabState extends State<_DocumentsTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !widget.company.canDocuments
+          ? null
+          : FloatingActionButton.extended(
         onPressed: _uploading ? null : _upload,
         backgroundColor: _kPrimary,
         foregroundColor: Colors.black,
@@ -845,6 +880,10 @@ class _TrailTabState extends State<_TrailTab> {
                 if (e.summary.isNotEmpty)
                   Text(e.summary,
                       style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                if (e.actorName.isNotEmpty)
+                  Text(
+                      'Por ${e.actorName}${e.actorTitle.isEmpty ? '' : ' · ${e.actorTitle}'} · ${e.actorRoleLabel.isNotEmpty ? e.actorRoleLabel : ActiveCompany.roleLabelOf(e.actorRole)}',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 const SizedBox(height: 2),
                 Text('$date · hash $shortHash',
                     style: const TextStyle(color: Colors.white38, fontSize: 11.5)),

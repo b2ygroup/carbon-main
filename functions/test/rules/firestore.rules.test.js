@@ -98,3 +98,59 @@ describe("reciclagem e mata", () => {
     await assertSucceeds(as("P1").doc("forest_areas/f1").get());
   });
 });
+
+describe("equipe da empresa (inventário)", () => {
+  const FUTURE = Date.now() + 30 * 86400000;
+  const PAST = Date.now() - 86400000;
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc("emission_declarations/e1").set({companyId: "C1", year: 2025});
+      await db.doc("audit_events/C1_00000001").set({companyId: "C1", seq: 1});
+      await db.doc("audit_chains/C1").set({companyId: "C1", headSeq: 1});
+      await db.doc("company_members/C1_ANA").set({companyId: "C1", uid: "ANA", role: "analyst", status: "active", expiresAtMs: null});
+      await db.doc("company_members/C1_VER").set({companyId: "C1", uid: "VER", role: "verifier", status: "active", expiresAtMs: FUTURE});
+      await db.doc("company_members/C1_OLD").set({companyId: "C1", uid: "OLD", role: "verifier", status: "active", expiresAtMs: PAST});
+      await db.doc("company_members/C1_GONE").set({companyId: "C1", uid: "GONE", role: "viewer", status: "removed", expiresAtMs: null});
+      await db.doc("company_invites/i1").set({companyId: "C1", email: "x@y.com", codeHash: "abc", status: "pending"});
+    });
+  });
+
+  test("membro ativo lê o inventário da empresa; outra empresa não", async () => {
+    await assertSucceeds(as("ANA").doc("emission_declarations/e1").get());
+    await assertSucceeds(as("ANA").doc("audit_events/C1_00000001").get());
+    await assertSucceeds(as("ANA").doc("audit_chains/C1").get());
+    await assertSucceeds(as("VER").doc("emission_declarations/e1").get());
+    await assertFails(as("C2").doc("emission_declarations/e1").get());
+  });
+  test("acesso vencido ou removido não lê", async () => {
+    await assertFails(as("OLD").doc("emission_declarations/e1").get());
+    await assertFails(as("GONE").doc("emission_declarations/e1").get());
+  });
+  test("ninguém grava direto, nem membro", async () => {
+    await assertFails(as("ANA").doc("emission_declarations/e2").set({companyId: "C1", year: 2025}));
+    await assertFails(as("ANA").doc("company_members/C1_ANA").update({role: "owner"}));
+    await assertFails(as("C1").doc("company_members/C1_NEW").set({companyId: "C1", uid: "NEW", role: "analyst", status: "active"}));
+  });
+  test("pessoa lê o próprio vínculo e o dono lê a equipe; convites nunca", async () => {
+    await assertSucceeds(as("ANA").doc("company_members/C1_ANA").get());
+    await assertFails(as("ANA").doc("company_members/C1_VER").get());
+    await assertSucceeds(as("C1").doc("company_members/C1_VER").get());
+    await assertFails(as("C1").doc("company_invites/i1").get());
+    await assertFails(as("ANA").doc("company_invites/i1").get());
+  });
+  test("perfis da empresa: só o servidor lê e grava", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("company_roles/C1_c_abcd2345").set({companyId: "C1", roleId: "c_abcd2345", permissions: ["read"]});
+    });
+    await assertFails(as("C1").doc("company_roles/C1_c_abcd2345").get());
+    await assertFails(as("ANA").doc("company_roles/C1_c_abcd2345").get());
+    await assertFails(as("C1").doc("company_roles/C1_c_novo0001").set({companyId: "C1", roleId: "c_novo0001", permissions: ["read", "team"]}));
+  });
+  test("vínculo removido não lê o inventário", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("company_members/C1_BYE").set({companyId: "C1", uid: "BYE", role: "viewer", status: "removed", expiresAtMs: null});
+    });
+    await assertFails(as("BYE").doc("emission_declarations/e1").get());
+  });
+});

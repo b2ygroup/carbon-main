@@ -1151,7 +1151,13 @@ Object.assign(exports, require("./segments"));
 Object.assign(exports, require("./inventory_audit").createInventoryFunctions({
   db, FieldValue, Timestamp: admin.firestore.Timestamp, FieldPath: admin.firestore.FieldPath,
 }));
+Object.assign(exports, require("./company_access").createAccessFunctions({
+  db, FieldValue, Timestamp: admin.firestore.Timestamp,
+}));
 Object.assign(exports, require("./certified_offsets"));
+Object.assign(exports, require("./retirement_ledger").createRetirementFunctions({
+  db, FieldValue, Timestamp: admin.firestore.Timestamp,
+}));
 Object.assign(exports, require("./engagement"));
 Object.assign(exports, require("./aviation"));
 Object.assign(exports, require("./fleet").createFleetFunctions({db, FieldValue, calculateTripEmissions, logger, auth: () => admin.auth()}));

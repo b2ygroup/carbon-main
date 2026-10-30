@@ -1,6 +1,7 @@
 // lib/screens/segments/segment_account_screen.dart
 import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/screens/admin_hub_screen.dart';
+import 'package:carbon/screens/inventory/company_access_screens.dart';
 import 'package:carbon/screens/offsets/certified_offsets_screen.dart';
 import 'package:carbon/screens/privacy_data_sheet.dart';
 import 'package:carbon/screens/profile/profile_screen.dart';
@@ -147,6 +148,22 @@ class SegmentAccountScreen extends StatelessWidget {
             subtitle: 'Pedir cotação e ver certificados de aposentadoria',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const CertifiedOffsetsScreen())),
+          ),
+          if ((data?['accountType'] ?? '').toString() == 'PJ')
+            _tile(
+              icon: Icons.groups_outlined,
+              title: 'Equipe e acessos',
+              subtitle:
+                  'Convide analistas, leitores e verificadores com login próprio',
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CompanyTeamScreen())),
+            ),
+          _tile(
+            icon: Icons.apartment_outlined,
+            title: 'Empresas que eu acesso',
+            subtitle: 'Entrar com um código de convite ou abrir uma empresa',
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MyCompaniesScreen())),
           ),
           _tile(
             icon: Icons.tune,

@@ -14,6 +14,9 @@ const crypto = require("crypto");
 const rules = require("./inventory_rules");
 const chain = require("./inventory_chain");
 const imp = require("./inventory_import");
+const sectorGuides = require("./sector_guides");
+const {createAuditLog} = require("./audit_log");
+const {createAccess, createDirectory} = require("./company_access");
 const brFactors = require("./factor_data/br_reference.json");
 
 
@@ -27,6 +30,12 @@ const DISCLAIMER =
 
 function createInventoryHandlers(deps) {
   const {db, FieldValue, Timestamp, FieldPath} = deps;
+  const accessResolver = createAccess({db, now: deps.now});
+  const directory = createDirectory({db});
+  const auditLog = createAuditLog({db, FieldValue, Timestamp});
+  const {chainStateOf} = auditLog;
+  // need: read | write | submit. O dono usa o próprio login; a equipe informa data.companyId.
+  const access = (request, need) => accessResolver.resolve(request, need);
   const bucketOf = deps.bucket || (() => require("firebase-admin").storage().bucket(BUCKET));
 
   function requireAuth(request) {
@@ -121,46 +130,8 @@ function createInventoryHandlers(deps) {
     };
   }
 
-  // Adiciona eventos à cadeia dentro de uma transação. Precisa receber o
-  // estado atual da cadeia já lido (tx.get antes de qualquer escrita).
-  function appendEvents(tx, uid, chainState, events) {
-    let lastSeq = chainState.lastSeq;
-    let lastHash = chainState.lastHash;
-    const now = new Date();
-    const atIso = now.toISOString();
-    events.forEach((ev) => {
-      lastSeq += 1;
-      const dataJson = chain.canonical(ev.data || {});
-      const refId = ev.refId || "";
-      const hash = chain.eventHash({
-        prevHash: lastHash, seq: lastSeq, type: ev.type, actorUid: uid, atIso, refId, dataJson,
-      });
-      tx.set(db.collection("audit_events").doc(chain.eventId(uid, lastSeq)), {
-        companyId: uid,
-        seq: lastSeq,
-        type: ev.type,
-        actorUid: uid,
-        atIso,
-        at: Timestamp.fromDate(now),
-        year: ev.year === undefined ? null : ev.year,
-        refId,
-        summary: cleanText(ev.summary, 300),
-        dataJson,
-        prevHash: lastHash,
-        hash,
-      });
-      lastHash = hash;
-    });
-    tx.set(db.collection("audit_chains").doc(uid), {
-      companyId: uid, lastSeq, lastHash, updatedAt: FieldValue.serverTimestamp(),
-    });
-    return {lastSeq, lastHash};
-  }
-
-  function chainStateOf(snap) {
-    return snap.exists ?
-      {lastSeq: snap.data().lastSeq || 0, lastHash: snap.data().lastHash || chain.GENESIS} :
-      {lastSeq: 0, lastHash: chain.GENESIS};
+  function appendEvents(tx, companyId, actor, chainState, events) {
+    return auditLog.appendEvents(tx, companyId, actor, chainState, events);
   }
 
   // Se o ano já tinha sido enviado a um verificador e algo mudou, volta a rascunho.
@@ -183,26 +154,26 @@ function createInventoryHandlers(deps) {
   // ---------------------------------------------------------------------------
 
   const saveEmissionDeclaration = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "write");
     const raw = request.data || {};
     const input = sanitizeDeclaration(raw);
     const isUpdate = typeof raw.id === "string" && raw.id.length > 0;
     const declRef = isUpdate ?
       db.collection("emission_declarations").doc(raw.id) :
       db.collection("emission_declarations").doc();
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const chainRef = db.collection("audit_chains").doc(companyId);
 
     const result = await db.runTransaction(async (tx) => {
       const declSnap = await tx.get(declRef);
       if (isUpdate) {
-        if (!declSnap.exists || declSnap.data().companyId !== uid) {
+        if (!declSnap.exists || declSnap.data().companyId !== companyId) {
           throw new HttpsError("not-found", "Lançamento não encontrado.");
         }
       }
       const old = isUpdate ? declSnap.data() : null;
       const years = new Set([input.year]);
       if (old) years.add(old.year);
-      const cycleRefs = [...years].map((y) => ({year: y, ref: db.collection("inventory_cycles").doc(`${uid}_${y}`)}));
+      const cycleRefs = [...years].map((y) => ({year: y, ref: db.collection("inventory_cycles").doc(`${companyId}_${y}`)}));
       const cycleSnaps = await Promise.all(cycleRefs.map((c) => tx.get(c.ref)));
       const chainSnap = await tx.get(chainRef);
 
@@ -210,13 +181,17 @@ function createInventoryHandlers(deps) {
       cycleRefs.forEach((c, i) => reopenIfSubmitted(tx, c.ref, cycleSnaps[i], c.year, events));
 
       const record = {
-        companyId: uid,
+        companyId: companyId,
         ...input,
         evidenceUrl: old ? old.evidenceUrl || "" : "",
         evidenceName: old ? old.evidenceName || "" : "",
         updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: actor.uid,
       };
-      if (!isUpdate) record.createdAt = FieldValue.serverTimestamp();
+      if (!isUpdate) {
+        record.createdAt = FieldValue.serverTimestamp();
+        record.createdBy = actor.uid;
+      }
       tx.set(declRef, record, {merge: true});
 
       events.push({
@@ -226,7 +201,7 @@ function createInventoryHandlers(deps) {
         summary: `${label(input.category)}: ${input.tco2e} tCO2e (${input.year})`,
         data: {after: snapshotOf(input), before: old ? snapshotOf(old) : null},
       });
-      appendEvents(tx, uid, chainStateOf(chainSnap), events);
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), events);
 
       const rc = rules.recalculation({...input});
       return {
@@ -239,22 +214,22 @@ function createInventoryHandlers(deps) {
   };
 
   const deleteEmissionDeclaration = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "write");
     const id = cleanText((request.data || {}).id, 80);
     if (!id) throw new HttpsError("invalid-argument", "Lançamento não informado.");
     const declRef = db.collection("emission_declarations").doc(id);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const chainRef = db.collection("audit_chains").doc(companyId);
 
     await db.runTransaction(async (tx) => {
       const declSnap = await tx.get(declRef);
-      if (!declSnap.exists || declSnap.data().companyId !== uid) {
+      if (!declSnap.exists || declSnap.data().companyId !== companyId) {
         throw new HttpsError("not-found", "Lançamento não encontrado.");
       }
       const old = declSnap.data();
-      const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${old.year}`);
+      const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${old.year}`);
       const cycleSnap = await tx.get(cycleRef);
       const linked = await tx.get(db.collection("audit_documents")
-          .where("companyId", "==", uid).where("declarationId", "==", id));
+          .where("companyId", "==", companyId).where("declarationId", "==", id));
       const chainSnap = await tx.get(chainRef);
 
       const events = [];
@@ -268,7 +243,7 @@ function createInventoryHandlers(deps) {
         summary: `Lançamento removido: ${label(old.category)} (${old.year})`,
         data: {before: snapshotOf(old), documentsUnlinked: linked.size},
       });
-      appendEvents(tx, uid, chainStateOf(chainSnap), events);
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), events);
     });
     return {ok: true};
   };
@@ -281,7 +256,7 @@ function createInventoryHandlers(deps) {
   // Tudo ou nada: se uma linha tem problema, nada é gravado. A mesma planilha
   // (mesmo conteúdo) não entra duas vezes, para não duplicar emissões.
   const importEmissionDeclarations = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "write");
     const raw = request.data || {};
     const year = checkYear(raw.year);
     const csvText = String(raw.csvText || "");
@@ -339,15 +314,15 @@ function createInventoryHandlers(deps) {
           `Corrija ${errors.length} linha(s) da planilha antes de importar. Nada foi gravado.`);
     }
 
-    const importRef = db.collection("inventory_imports").doc(`${uid}_${sha256.slice(0, 32)}`);
-    const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${year}`);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const importRef = db.collection("inventory_imports").doc(`${companyId}_${sha256.slice(0, 32)}`);
+    const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${year}`);
+    const chainRef = db.collection("audit_chains").doc(companyId);
     await db.runTransaction(async (tx) => {
       const prior = await tx.get(importRef);
       if (prior.exists) {
         // Só bloqueia se os lançamentos dessa planilha ainda existem.
         const alive = await tx.get(db.collection("emission_declarations")
-            .where("companyId", "==", uid).where("importSha256", "==", sha256).limit(1));
+            .where("companyId", "==", companyId).where("importSha256", "==", sha256).limit(1));
         if (!alive.empty) {
           throw new HttpsError("already-exists", "Esta planilha já foi importada. Importar de novo duplicaria as emissões.");
         }
@@ -359,9 +334,10 @@ function createInventoryHandlers(deps) {
       items.forEach((it) => {
         const ref = db.collection("emission_declarations").doc();
         tx.set(ref, {
-          companyId: uid, ...it.input, evidenceUrl: "", evidenceName: "",
+          companyId: companyId, ...it.input, evidenceUrl: "", evidenceName: "",
           importSha256: sha256, importLine: it.line,
           createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+          createdBy: actor.uid, updatedBy: actor.uid,
         });
         events.push({
           type: "declaration_created",
@@ -372,7 +348,7 @@ function createInventoryHandlers(deps) {
         });
       });
       tx.set(importRef, {
-        companyId: uid, year, fileName, sha256, count: items.length, total: totals.total,
+        companyId: companyId, year, fileName, sha256, count: items.length, total: totals.total,
         importedAt: FieldValue.serverTimestamp(),
       });
       events.push({
@@ -381,7 +357,7 @@ function createInventoryHandlers(deps) {
         summary: `Planilha importada: ${fileName} (${items.length} lançamentos, ${totals.total} tCO2e)`,
         data: {year, fileName, sha256, count: items.length, total: totals.total},
       });
-      appendEvents(tx, uid, chainStateOf(chainSnap), events);
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), events);
     });
     return {...preview, imported: items.length};
   };
@@ -406,6 +382,7 @@ function createInventoryHandlers(deps) {
       categories: Object.keys(rules.CATEGORY_SCOPE).map((key) => ({
         key, label: rules.CATEGORY_LABELS[key], scope: rules.CATEGORY_SCOPE[key],
       })),
+      sectorGuides: sectorGuides.listSectorGuides(rules.CATEGORY_SCOPE),
     };
   };
 
@@ -424,10 +401,10 @@ function createInventoryHandlers(deps) {
   }
 
   const registerAuditDocument = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "documents");
     const d = request.data || {};
     const storagePath = cleanText(d.storagePath, 300);
-    if (!storagePath.startsWith(`audit_docs/${uid}/`) || storagePath.includes("..")) {
+    if (!storagePath.startsWith(`audit_docs/${companyId}/`) || storagePath.includes("..")) {
       throw new HttpsError("permission-denied", "Caminho de arquivo inválido.");
     }
     const year = checkYear(d.year);
@@ -448,31 +425,31 @@ function createInventoryHandlers(deps) {
     const fileName = cleanText(d.fileName, 160) || storagePath.split("/").pop();
 
     const existingByPath = await db.collection("audit_documents")
-        .where("companyId", "==", uid).where("storagePath", "==", storagePath).limit(1).get();
+        .where("companyId", "==", companyId).where("storagePath", "==", storagePath).limit(1).get();
     if (!existingByPath.empty) {
       return {id: existingByPath.docs[0].id, sha256, duplicateOf: ""};
     }
     const sameHash = await db.collection("audit_documents")
-        .where("companyId", "==", uid).where("sha256", "==", sha256).limit(1).get();
+        .where("companyId", "==", companyId).where("sha256", "==", sha256).limit(1).get();
     const duplicateOf = sameHash.empty ? "" : sameHash.docs[0].id;
 
     const docRef = db.collection("audit_documents").doc();
-    const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${year}`);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${year}`);
+    const chainRef = db.collection("audit_chains").doc(companyId);
 
     await db.runTransaction(async (tx) => {
       const cycleSnap = await tx.get(cycleRef);
       const chainSnap = await tx.get(chainRef);
       if (declarationId) {
         const decl = await tx.get(db.collection("emission_declarations").doc(declarationId));
-        if (!decl.exists || decl.data().companyId !== uid) {
+        if (!decl.exists || decl.data().companyId !== companyId) {
           throw new HttpsError("not-found", "Lançamento do documento não encontrado.");
         }
       }
       const events = [];
       reopenIfSubmitted(tx, cycleRef, cycleSnap, year, events);
       tx.set(docRef, {
-        companyId: uid,
+        companyId: companyId,
         year,
         docType,
         declarationId,
@@ -483,6 +460,7 @@ function createInventoryHandlers(deps) {
         size,
         contentType: meta.contentType || "",
         uploadedAt: FieldValue.serverTimestamp(),
+        uploadedBy: actor.uid,
       });
       events.push({
         type: "document_added",
@@ -491,27 +469,27 @@ function createInventoryHandlers(deps) {
         summary: `Documento enviado: ${fileName}`,
         data: {documentId: docRef.id, fileName, docType, sha256, size, declarationId, duplicateOf},
       });
-      appendEvents(tx, uid, chainStateOf(chainSnap), events);
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), events);
     });
     return {id: docRef.id, sha256, duplicateOf};
   };
 
   const removeAuditDocument = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "documents");
     const id = cleanText((request.data || {}).documentId, 80);
     if (!id) throw new HttpsError("invalid-argument", "Documento não informado.");
     const docRef = db.collection("audit_documents").doc(id);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const chainRef = db.collection("audit_chains").doc(companyId);
     let storagePath = "";
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(docRef);
-      if (!snap.exists || snap.data().companyId !== uid) {
+      if (!snap.exists || snap.data().companyId !== companyId) {
         throw new HttpsError("not-found", "Documento não encontrado.");
       }
       const old = snap.data();
       storagePath = old.storagePath;
-      const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${old.year}`);
+      const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${old.year}`);
       const cycleSnap = await tx.get(cycleRef);
       const chainSnap = await tx.get(chainRef);
       const events = [];
@@ -524,7 +502,7 @@ function createInventoryHandlers(deps) {
         summary: `Documento removido: ${old.fileName}`,
         data: {documentId: id, fileName: old.fileName, sha256: old.sha256, size: old.size},
       });
-      appendEvents(tx, uid, chainStateOf(chainSnap), events);
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), events);
     });
     if (storagePath) {
       await bucketOf().file(storagePath).delete({ignoreNotFound: true}).catch(() => {});
@@ -540,11 +518,11 @@ function createInventoryHandlers(deps) {
     return ts && ts.toDate ? ts.toDate().toISOString() : "";
   }
 
-  async function loadYear(uid, year) {
+  async function loadYear(companyId, year) {
     const [declSnap, docSnap, userSnap] = await Promise.all([
-      db.collection("emission_declarations").where("companyId", "==", uid).get(),
-      db.collection("audit_documents").where("companyId", "==", uid).get(),
-      db.collection("users").doc(uid).get(),
+      db.collection("emission_declarations").where("companyId", "==", companyId).get(),
+      db.collection("audit_documents").where("companyId", "==", companyId).get(),
+      db.collection("users").doc(companyId).get(),
     ]);
     const norm = (doc) => {
       const x = doc.data();
@@ -588,7 +566,7 @@ function createInventoryHandlers(deps) {
         .sort((a, b) => a.uploadedAtIso.localeCompare(b.uploadedAtIso) || a.id.localeCompare(b.id));
     const u = userSnap.exists ? userSnap.data() : {};
     const company = {
-      uid,
+      companyId,
       name: u.fullName || u.companyName || "",
       tradeName: u.tradeName || "",
       cnpj: u.cnpj || "",
@@ -627,8 +605,8 @@ function createInventoryHandlers(deps) {
     return t;
   }
 
-  async function buildPackage(uid, year) {
-    const data = await loadYear(uid, year);
+  async function buildPackage(companyId, year) {
+    const data = await loadYear(companyId, year);
     const validation = rules.validateInventory({
       declarations: data.declarations, documents: data.documents, previous: data.previous,
     });
@@ -644,7 +622,7 @@ function createInventoryHandlers(deps) {
     const byFacility = totalsByFacility(data.declarations);
     if (byFacility.length) content.byFacility = byFacility;
     const packageHash = chain.sha256(chain.canonical(content));
-    const chainSnap = await db.collection("audit_chains").doc(uid).get();
+    const chainSnap = await db.collection("audit_chains").doc(companyId).get();
     const head = chainStateOf(chainSnap);
     const manifest = {
       ...content,
@@ -657,18 +635,18 @@ function createInventoryHandlers(deps) {
   }
 
   const runInventoryValidation = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "validate");
     const year = checkYear((request.data || {}).year);
-    const data = await loadYear(uid, year);
+    const data = await loadYear(companyId, year);
     const validation = rules.validateInventory({
       declarations: data.declarations, documents: data.documents, previous: data.previous,
     });
-    const chainRef = db.collection("audit_chains").doc(uid);
-    const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${year}`);
+    const chainRef = db.collection("audit_chains").doc(companyId);
+    const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${year}`);
     await db.runTransaction(async (tx) => {
       const chainSnap = await tx.get(chainRef);
       tx.set(cycleRef, {
-        companyId: uid,
+        companyId: companyId,
         year,
         lastValidation: {
           at: FieldValue.serverTimestamp(),
@@ -677,7 +655,7 @@ function createInventoryHandlers(deps) {
           infos: validation.infos,
         },
       }, {merge: true});
-      appendEvents(tx, uid, chainStateOf(chainSnap), [{
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), [{
         type: "validation_run",
         year,
         summary: `Pré-validação: ${validation.errors} erro(s), ${validation.warnings} aviso(s)`,
@@ -688,45 +666,45 @@ function createInventoryHandlers(deps) {
   };
 
   const getInventoryDossier = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "read");
     const year = checkYear((request.data || {}).year);
-    const pkg = await buildPackage(uid, year);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const pkg = await buildPackage(companyId, year);
+    const chainRef = db.collection("audit_chains").doc(companyId);
     await db.runTransaction(async (tx) => {
       const chainSnap = await tx.get(chainRef);
-      appendEvents(tx, uid, chainStateOf(chainSnap), [{
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), [{
         type: "dossier_generated",
         year,
         summary: `Dossiê gerado para ${year}`,
         data: {year, packageHash: pkg.packageHash, total: pkg.totals.total},
       }]);
     });
-    const events = await loadEvents(uid, 400);
+    const events = await loadEvents(companyId, 400);
     return {
       manifest: pkg.manifest,
       packageHash: pkg.packageHash,
-      events: events.filter((e) => e.year === year || e.year === null).reverse().map(publicEvent),
+      events: await withActorNames(companyId, events.filter((e) => e.year === year || e.year === null).reverse().map(publicEvent)),
     };
   };
 
   const submitInventoryForVerification = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId, actor} = await access(request, "submit");
     const raw = request.data || {};
     const year = checkYear(raw.year);
     const note = cleanText(raw.note, 600);
     const preferredVerifier = cleanText(raw.preferredVerifier, 160);
 
-    const pkg = await buildPackage(uid, year);
+    const pkg = await buildPackage(companyId, year);
     if (pkg.validation.errors > 0) {
       throw new HttpsError("failed-precondition",
           `Corrija ${pkg.validation.errors} erro(s) da pré-validação antes de enviar.`);
     }
-    const cycleRef = db.collection("inventory_cycles").doc(`${uid}_${year}`);
-    const chainRef = db.collection("audit_chains").doc(uid);
+    const cycleRef = db.collection("inventory_cycles").doc(`${companyId}_${year}`);
+    const chainRef = db.collection("audit_chains").doc(companyId);
     await db.runTransaction(async (tx) => {
       const chainSnap = await tx.get(chainRef);
       tx.set(cycleRef, {
-        companyId: uid,
+        companyId: companyId,
         year,
         status: "submitted_for_verification",
         submittedAt: FieldValue.serverTimestamp(),
@@ -735,7 +713,7 @@ function createInventoryHandlers(deps) {
         note,
         preferredVerifier,
       }, {merge: true});
-      appendEvents(tx, uid, chainStateOf(chainSnap), [{
+      appendEvents(tx, companyId, actor, chainStateOf(chainSnap), [{
         type: "submitted_for_verification",
         year,
         summary: `Inventário ${year} enviado para verificação independente`,
@@ -749,10 +727,10 @@ function createInventoryHandlers(deps) {
   // Trilha
   // ---------------------------------------------------------------------------
 
-  async function loadEvents(uid, limit) {
+  async function loadEvents(companyId, limit) {
     const snap = await db.collection("audit_events")
-        .where(FieldPath.documentId(), ">=", `${uid}_`)
-        .where(FieldPath.documentId(), "<", `${uid}_`)
+        .where(FieldPath.documentId(), ">=", `${companyId}_`)
+        .where(FieldPath.documentId(), "<", `${companyId}_`)
         .orderBy(FieldPath.documentId(), "desc")
         .limit(limit)
         .get();
@@ -768,28 +746,58 @@ function createInventoryHandlers(deps) {
       summary: e.summary,
       hash: e.hash,
       prevHash: e.prevHash,
+      actorUid: e.actorUid || "",
+      actorRole: e.actorRole || "owner",
     };
   }
 
+  // Nome de quem agiu, lido do cadastro atual (a trilha guarda só o uid).
+  async function withActorNames(companyId, events) {
+    const names = {};
+    const uids = [...new Set(events.filter((e) => e.actorRole !== "b2y").map((e) => e.actorUid)
+        .filter((u) => u && u !== companyId))].slice(0, 30);
+    const [titles, roleNames] = await Promise.all([
+      directory.titles(companyId, uids),
+      directory.roleLabels(companyId, events.map((e) => e.actorRole || "owner")),
+    ]);
+    await Promise.all(uids.map(async (u) => {
+      const snap = await db.collection("users").doc(u).get();
+      names[u] = snap.exists ? cleanText(snap.data().fullName, 120) : "";
+    }));
+    return events.map((e) => {
+      // Ações da equipe B2Y (ex.: aposentadoria de crédito) aparecem como a equipe, sem nome de pessoa.
+      if (e.actorRole === "b2y") {
+        return {...e, actorName: "Equipe B2Y Carbon", actorTitle: "", actorRoleLabel: "Equipe B2Y Carbon"};
+      }
+      const isCompany = e.actorUid === companyId || !e.actorUid;
+      return {
+        ...e,
+        actorName: isCompany ? "Conta da empresa" : (names[e.actorUid] || "Pessoa removida"),
+        actorTitle: isCompany ? "" : (titles[e.actorUid] || ""),
+        actorRoleLabel: roleNames[e.actorRole || "owner"] || "",
+      };
+    });
+  }
+
   const getAuditTrail = async (request) => {
-    const uid = requireAuth(request);
+    const {companyId} = await access(request, "read");
     const raw = request.data || {};
     const limit = Math.min(Math.max(Number(raw.limit) || 100, 1), 300);
 
-    const latest = await loadEvents(uid, limit);
+    const latest = await loadEvents(companyId, limit);
     let integrity = null;
     if (raw.verify !== false) {
       const all = await db.collection("audit_events")
-          .where(FieldPath.documentId(), ">=", `${uid}_`)
-          .where(FieldPath.documentId(), "<", `${uid}_`)
+          .where(FieldPath.documentId(), ">=", `${companyId}_`)
+          .where(FieldPath.documentId(), "<", `${companyId}_`)
           .orderBy(FieldPath.documentId(), "asc")
           .limit(5000)
           .get();
-      const headSnap = await db.collection("audit_chains").doc(uid).get();
+      const headSnap = await db.collection("audit_chains").doc(companyId).get();
       const head = headSnap.exists ? headSnap.data() : null;
       integrity = chain.verifyChain(all.docs.map((d) => d.data()), head);
     }
-    return {events: latest.map(publicEvent), integrity};
+    return {events: await withActorNames(companyId, latest.map(publicEvent)), integrity};
   };
 
   return {

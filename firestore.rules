@@ -19,6 +19,21 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('companyId', '');
     }
 
+    // Equipe da empresa: membro ativo (Analista, Leitor ou Verificador) lê o
+    // inventário da empresa. O acesso vence na data (verificador externo) e a
+    // remoção da pessoa vale na hora. Quem grava é sempre o servidor.
+    function isActiveMember(companyId) {
+      let ref = /databases/$(database)/documents/company_members/$(companyId + '_' + request.auth.uid);
+      return exists(ref)
+          && get(ref).data.status == 'active'
+          && (get(ref).data.get('expiresAtMs', null) == null
+              || get(ref).data.expiresAtMs > request.time.toMillis());
+    }
+
+    function isCompanyReader(companyId) {
+      return isSignedIn() && (companyId == request.auth.uid || isAdmin() || isActiveMember(companyId));
+    }
+
     match /vehicle_models/{modelId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
@@ -178,27 +193,43 @@ service cloud.firestore {
 
     // Inventário de emissões declarado pela empresa (somente leitura no app).
     match /emission_declarations/{declarationId} {
-      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow read: if isCompanyReader(resource.data.companyId);
       allow write: if false;
     }
 
     // Inventário com trilha de auditoria: tudo é gravado pelas Cloud Functions
     // (saveEmissionDeclaration, registerAuditDocument etc.). O app só lê.
     match /audit_documents/{documentId} {
-      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow read: if isCompanyReader(resource.data.companyId);
       allow write: if false;
     }
     match /audit_events/{eventId} {
-      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow read: if isCompanyReader(resource.data.companyId);
       allow write: if false;
     }
     match /audit_chains/{companyId} {
-      allow read: if isSignedIn() && (companyId == request.auth.uid || isAdmin());
+      allow read: if isCompanyReader(companyId);
       allow write: if false;
     }
     match /inventory_cycles/{cycleId} {
-      allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
+      allow read: if isCompanyReader(resource.data.companyId);
       allow write: if false;
+    }
+    // Equipe e convites: gravados só pelo servidor (company_access.js). A pessoa
+    // lê o próprio vínculo e o dono lê a equipe; convites (com o hash do código)
+    // nunca saem do servidor.
+    match /company_members/{memberId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid
+                                      || resource.data.companyId == request.auth.uid
+                                      || isAdmin());
+      allow write: if false;
+    }
+    match /company_invites/{inviteId} {
+      allow read, write: if false;
+    }
+    // Perfis (RBAC) criados pela empresa: gravados e lidos só pelo servidor.
+    match /company_roles/{roleId} {
+      allow read, write: if false;
     }
     // Controle de importação de planilhas e baixa de pagamentos Stripe: só o servidor.
     match /inventory_imports/{importId} {
@@ -218,6 +249,16 @@ service cloud.firestore {
     match /certified_offset_orders/{orderId} {
       allow read: if isSignedIn() && (resource.data.companyId == request.auth.uid || isAdmin());
       allow write: if false;
+    }
+
+    // Livro de séries aposentadas (impede contar o mesmo crédito duas vezes) e certificados
+    // verificáveis: gravados só pelo servidor. A conferência pública passa pela função
+    // verifyRetirementCertificate, que devolve apenas o registro assinado.
+    match /retired_serials/{rangeId} {
+      allow read, write: if false;
+    }
+    match /retirement_certificates/{code} {
+      allow read, write: if false;
     }
 
     match /recycling_registrations/{registrationId} {

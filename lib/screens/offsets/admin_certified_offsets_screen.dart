@@ -17,38 +17,69 @@ class _AdminCertifiedOffsetsScreenState
     extends State<AdminCertifiedOffsetsScreen> {
   bool _busy = false;
 
-  Future<void> _run(Map<String, dynamic> data) async {
+  Future<Map<String, dynamic>?> _run(Map<String, dynamic> data) async {
     setState(() => _busy = true);
     try {
-      await offCall('adminManageCertifiedOffset', data);
+      final r = await offCall('adminManageCertifiedOffset', data);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Pedido atualizado.')));
+        final code = r['verificationCode'];
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(code != null
+                ? 'Aposentadoria registrada. Código do certificado: $code'
+                : 'Pedido atualizado.')));
       }
+      return r;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(offError(e))));
       }
+      return null;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Widget _field(TextEditingController c, String label,
-      {bool number = false, int lines = 1}) {
+      {bool number = false,
+      int lines = 1,
+      String? hint,
+      ValueChanged<String>? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: TextField(
         controller: c,
         maxLines: lines,
+        onChanged: onChanged,
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
             labelText: label,
+            hintText: hint,
+            hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
             labelStyle: const TextStyle(color: Colors.white60)),
+      ),
+    );
+  }
+
+  Widget _drop(String label, String? value, Map<String, String> options,
+      ValueChanged<String?> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: DropdownButtonFormField<String>(
+        value: value,
+        isExpanded: true,
+        dropdownColor: kOffCard,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+            labelText: label,
+            labelStyle: const TextStyle(color: Colors.white60)),
+        items: options.entries
+            .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+            .toList(),
+        onChanged: onChanged,
       ),
     );
   }
@@ -104,47 +135,92 @@ class _AdminCertifiedOffsetsScreenState
 
   Future<void> _retire(String id, Map<String, dynamic> o) async {
     final contact = o['contact'] is Map ? o['contact'] as Map : const {};
-    final registry = TextEditingController(text: 'Verra Registry');
+    final quote = o['quote'] is Map ? o['quote'] as Map : const {};
+    final registry = TextEditingController(
+        text: '${quote['standard']}' == 'Gold Standard'
+            ? 'Gold Standard Registry'
+            : 'Verra Registry');
     final serials = TextEditingController();
-    final qty = TextEditingController(text: '${o['tonnes'] ?? ''}');
-    final rUrl = TextEditingController();
-    final cUrl = TextEditingController();
+    final projectId = TextEditingController();
+    final country = TextEditingController(text: 'Brasil');
     final benef = TextEditingController(text: '${contact['name'] ?? ''}');
+    final rUrl = TextEditingController();
+    final rRef = TextEditingController();
+    final cUrl = TextEditingController();
+    String? creditType;
+    String creditKind = 'other';
+    String adjustment = 'unknown';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kOffCard,
-        title: const Text('Registrar aposentadoria',
-            style: TextStyle(color: Colors.white)),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _field(registry, 'Registro*'),
-            _field(serials, 'Números de série aposentados*', lines: 3),
-            _field(qty, 'Quantidade aposentada (t)', number: true),
-            _field(benef, 'Beneficiário (nome na aposentadoria)'),
-            _field(rUrl, 'Link público do registro (https)'),
-            _field(cUrl, 'Link do certificado (https)'),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Registrar')),
-        ],
-      ),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        final ready = registry.text.trim().isNotEmpty &&
+            serials.text.trim().isNotEmpty &&
+            benef.text.trim().isNotEmpty &&
+            creditType != null &&
+            (rUrl.text.trim().isNotEmpty || rRef.text.trim().isNotEmpty);
+        void refresh([String? _]) => setLocal(() {});
+        return AlertDialog(
+          backgroundColor: kOffCard,
+          title: Text(
+              'Registrar aposentadoria de ${offTon.format((o['tonnes'] as num?) ?? 0)} tCO2e',
+              style: const TextStyle(color: Colors.white)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _field(registry, 'Registro*', onChanged: refresh),
+              _field(serials, 'Números de série (uma faixa por linha)*',
+                  lines: 3,
+                  hint: 'Ex.: 10883-410427329-410428328-VCS-VCU-…  ou  A: 100-250',
+                  onChanged: refresh),
+              _field(benef, 'Beneficiário (razão social na aposentadoria)*',
+                  onChanged: refresh),
+              _drop('Tipo do crédito*', creditType, const {
+                'removal': 'Remoção de carbono',
+                'reduction': 'Redução de emissões',
+              }, (v) => setLocal(() => creditType = v)),
+              _drop('Natureza do crédito', creditKind, const {
+                'nature': 'Baseado na natureza',
+                'technology': 'Tecnológico',
+                'other': 'Outro',
+              }, (v) => setLocal(() => creditKind = v ?? 'other')),
+              _drop('Ajuste correspondente', adjustment, const {
+                'none': 'Sem ajuste correspondente',
+                'authorized': 'Com ajuste correspondente autorizado',
+                'unknown': 'Não informado',
+              }, (v) => setLocal(() => adjustment = v ?? 'unknown')),
+              _field(projectId, 'ID do projeto no registro'),
+              _field(country, 'País do projeto'),
+              _field(rUrl, 'Link público da aposentadoria (https)*',
+                  onChanged: refresh),
+              _field(rRef, 'ou referência (conta e ID da transação)*',
+                  onChanged: refresh),
+              _field(cUrl, 'Link do certificado do registro (https)'),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            ElevatedButton(
+                onPressed: ready ? () => Navigator.pop(ctx, true) : null,
+                child: const Text('Registrar')),
+          ],
+        );
+      }),
     );
     if (ok != true) return;
     await _run({
       'action': 'retire',
       'orderId': id,
-      'registry': registry.text,
+      'registry': registry.text.trim(),
       'serials': serials.text,
-      'quantity': double.tryParse(qty.text.replaceAll(',', '.')) ?? 0,
-      'beneficiary': benef.text,
+      'beneficiary': benef.text.trim(),
+      'creditType': creditType,
+      'creditKind': creditKind,
+      'correspondingAdjustment': adjustment,
+      'projectId': projectId.text.trim(),
+      'country': country.text.trim(),
       'retirementUrl': rUrl.text.trim(),
+      'retirementReference': rRef.text.trim(),
       'certificateUrl': cUrl.text.trim(),
     });
   }

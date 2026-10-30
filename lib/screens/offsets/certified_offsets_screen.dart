@@ -264,8 +264,30 @@ class _CertifiedOffsetsScreenState extends State<CertifiedOffsetsScreen> {
             offRow('Beneficiário', '${ret['beneficiary'] ?? '-'}'),
             offRow('Aposentado em', offFmtTs(ret['retiredAt'])),
             offRow('Séries', '${ret['serials'] ?? '-'}'),
+            if ((ret['creditType'] ?? '') != '')
+              offRow('Tipo',
+                  ret['creditType'] == 'removal' ? 'Remoção de carbono' : 'Redução de emissões'),
+            if ((ret['verificationCode'] ?? '') != '')
+              offRow('Código', '${ret['verificationCode']}'),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [
+              if ((ret['verificationCode'] ?? '') != '')
+                OutlinedButton.icon(
+                    onPressed: () => offOpenUrl(context,
+                        '$kCertificateVerifyUrl?c=${ret['verificationCode']}'),
+                    icon: const Icon(Icons.fact_check_outlined, size: 16),
+                    label: const Text('Verificar certificado')),
+              if ((ret['verificationCode'] ?? '') != '')
+                OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: '${ret['verificationCode']}'));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Código copiado.')));
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copiar código')),
               if ((ret['retirementUrl'] ?? '') != '')
                 OutlinedButton.icon(
                     onPressed: () => offOpenUrl(context, ret['retirementUrl']),

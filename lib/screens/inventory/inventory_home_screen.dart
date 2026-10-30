@@ -8,10 +8,13 @@ import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/screens/company/corporate_bulk_purchase_screen.dart';
 import 'package:carbon/screens/company/product/product_hub_screen.dart';
 import 'package:carbon/screens/inventory/audit_service.dart';
+import 'package:carbon/screens/inventory/company_access_screens.dart';
+import 'package:carbon/screens/inventory/company_context.dart';
 import 'package:carbon/screens/inventory/inventory_audit_screen.dart';
 import 'package:carbon/screens/inventory/inventory_entry_screen.dart';
 import 'package:carbon/screens/inventory/inventory_import_screen.dart';
 import 'package:carbon/screens/inventory/inventory_models.dart';
+import 'package:carbon/screens/inventory/sector_guide_screen.dart';
 import 'package:carbon/screens/offsets/certified_offsets_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -30,7 +33,9 @@ class _FleetStats {
 }
 
 class InventoryHomeScreen extends StatefulWidget {
-  const InventoryHomeScreen({super.key});
+  /// true quando aberta por "Empresas que eu acesso" (mostra o botão de voltar).
+  final bool standalone;
+  const InventoryHomeScreen({super.key, this.standalone = false});
 
   @override
   State<InventoryHomeScreen> createState() => _InventoryHomeScreenState();
@@ -138,12 +143,16 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
     required Map<int, double> byScope,
     required double total,
   }) async {
-    final company = context.read<UserProvider>().userName ?? 'Empresa';
+    final active = CompanyContext.current;
+    final company = CompanyContext.isOwnCompany
+        ? (context.read<UserProvider>().userName ?? 'Empresa')
+        : (active.name.isNotEmpty ? active.name : 'Empresa');
     setState(() => _exporting = true);
     try {
       _FleetStats? fleet;
       try {
-        fleet = await _fleetFor(uid, year);
+        // Frota é dado da conta da própria empresa; equipe convidada não a vê aqui.
+        fleet = CompanyContext.isOwnCompany ? await _fleetFor(uid, year) : null;
       } catch (_) {
         fleet = null;
       }
@@ -445,7 +454,7 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
     );
   }
 
-  Widget _tile(EmissionDeclaration e) {
+  Widget _tile(EmissionDeclaration e, bool canWrite) {
     final method = kMethodLabels[e.method] ?? e.method;
     final ver = e.verification == 'third_party'
         ? 'Verificado por ${e.verifier} (informado pela empresa)'
@@ -520,24 +529,86 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
                     fontSize: 17,
                     fontWeight: FontWeight.bold)),
           ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: Colors.white54, size: 20),
-            color: Colors.grey[850],
-            onSelected: (v) {
-              if (v == 'edit') _edit(e);
-              if (v == 'delete') _delete(e);
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Editar')),
-              PopupMenuItem(value: 'delete', child: Text('Apagar')),
-            ],
+          if (canWrite)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: Colors.white54, size: 20),
+              color: Colors.grey[850],
+              onSelected: (v) {
+                if (v == 'edit') _edit(e);
+                if (v == 'delete') _delete(e);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Editar')),
+                PopupMenuItem(value: 'delete', child: Text('Apagar')),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _guideCard(int year) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _primary.withAlpha(90)),
+      ),
+      child: ListTile(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => SectorGuideScreen(
+                year: year, knownFacilities: _knownFacilities))),
+        leading: const Icon(Icons.route_outlined, color: _primary),
+        title: Text('Guia do seu setor',
+            style: GoogleFonts.rajdhani(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold)),
+        subtitle: const Text(
+            'O que levantar, quais documentos guardar e de onde vem cada fator',
+            style: TextStyle(color: Colors.white60, fontSize: 12.5)),
+        trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+      ),
+    );
+  }
+
+  Widget _limitedBanner(ActiveCompany a) {
+    final until = a.expiresAtMs == null
+        ? ''
+        : ' até ${DateFormat('dd/MM/yyyy').format(DateTime.fromMillisecondsSinceEpoch(a.expiresAtMs!))}';
+    final doing = <String>[
+      if (a.canDocuments) 'anexar documentos',
+      if (a.canValidate) 'rodar a pré-validação',
+      if (a.canSubmit) 'enviar para verificação',
+    ];
+    final text = doing.isEmpty
+        ? 'Perfil ${a.roleLabel}$until. Você consulta inventário, documentos, dossiê e trilha, sem alterar nada.'
+        : 'Perfil ${a.roleLabel}$until. Você não lança fontes, mas pode ${doing.join(', ')}.';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.lightBlueAccent.withAlpha(20),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.lightBlueAccent.withAlpha(90)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.visibility_outlined, color: Colors.lightBlueAccent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style: const TextStyle(
+                    color: Colors.white70, fontSize: 12.5, height: 1.4)),
           ),
         ],
       ),
     );
   }
 
-  Widget _empty() {
+  Widget _empty(bool canWrite) {
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(22),
@@ -554,10 +625,12 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
                   fontSize: 19,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          const Text(
-            'Toque em "Adicionar fonte" e informe as emissões da empresa por escopo (1, 2 e 3), com quantidade, fator e documentos. Depois rode a pré-validação e gere o dossiê para o verificador.',
+          Text(
+            canWrite
+                ? 'Toque em "Adicionar fonte" e informe as emissões da empresa por escopo (1, 2 e 3), com quantidade, fator e documentos. Depois rode a pré-validação e gere o dossiê para o verificador.'
+                : 'A equipe da empresa ainda não lançou fontes neste ano.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
           ),
         ],
       ),
@@ -571,7 +644,9 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
       return const Scaffold(
           body: Center(child: Text('Faça login para continuar.')));
     }
-    final uid = user.uid;
+    final active = CompanyContext.current;
+    final uid = active.companyId;
+    final own = CompanyContext.isOwnCompany;
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
@@ -637,16 +712,29 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
         return Scaffold(
           backgroundColor: Colors.grey[900],
           appBar: AppBar(
-            title: Text('Inventário de emissões',
-                style: GoogleFonts.rajdhani(fontWeight: FontWeight.bold)),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Inventário de emissões',
+                    style: GoogleFonts.rajdhani(fontWeight: FontWeight.bold)),
+                if (!own)
+                  Text(
+                      '${active.name.isEmpty ? 'Empresa' : active.name} · ${active.roleLabel}',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white60,
+                          fontWeight: FontWeight.normal)),
+              ],
+            ),
             backgroundColor: Colors.grey[900],
-            automaticallyImplyLeading: false,
+            automaticallyImplyLeading: widget.standalone,
             actions: [
-              IconButton(
-                tooltip: 'Importar planilha',
-                icon: const Icon(Icons.upload_file),
-                onPressed: () => _import(year),
-              ),
+              if (active.canWrite)
+                IconButton(
+                  tooltip: 'Importar planilha',
+                  icon: const Icon(Icons.upload_file),
+                  onPressed: () => _import(year),
+                ),
               _exporting
                   ? const Padding(
                       padding: EdgeInsets.all(14),
@@ -666,16 +754,29 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
                               byScope: byScope,
                               total: total),
                     ),
+              if (!widget.standalone)
+                IconButton(
+                  tooltip: (active.canTeam || active.canRoles)
+                      ? 'Equipe e acessos'
+                      : 'Empresas que eu acesso',
+                  icon: const Icon(Icons.group_outlined),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => (active.canTeam || active.canRoles)
+                          ? const CompanyTeamScreen()
+                          : const MyCompaniesScreen())),
+                ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _add(year),
-            backgroundColor: _primary,
-            foregroundColor: Colors.black,
-            icon: const Icon(Icons.add),
-            label: const Text('Adicionar fonte',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
+          floatingActionButton: !active.canWrite
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _add(year),
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.black,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Adicionar fonte',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
@@ -701,12 +802,14 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
               _summary(year, total, byScope),
               const SizedBox(height: 12),
               _notice(),
+              if (!active.canWrite) _limitedBanner(active),
+              _guideCard(year),
               _auditCard(year),
-              _productCard(),
-              _fleetCard(uid, year),
-              if (total > 0) _compensateCard(total),
-              if (items.isEmpty) _empty(),
-              ...items.map(_tile),
+              if (own) _productCard(),
+              if (own) _fleetCard(uid, year),
+              if (total > 0 && active.isOwner) _compensateCard(total),
+              if (items.isEmpty) _empty(active.canWrite),
+              ...items.map((e) => _tile(e, active.canWrite)),
             ],
           ),
         );

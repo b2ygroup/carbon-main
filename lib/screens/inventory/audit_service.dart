@@ -7,6 +7,7 @@
 import 'dart:typed_data';
 
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:carbon/screens/inventory/company_context.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 class AuditService {
@@ -40,7 +41,13 @@ class AuditService {
 
   static Future<Map<String, dynamic>> call(
       String name, Map<String, dynamic> data) async {
-    final res = await _fn.httpsCallable(name).call(data);
+    // Toda ação do inventário vai em nome da empresa ativa (a própria conta ou
+    // a de uma equipe da qual a pessoa faz parte). O servidor confere o perfil.
+    final body = <String, dynamic>{
+      ...data,
+      'companyId': CompanyContext.current.companyId,
+    };
+    final res = await _fn.httpsCallable(name).call(body);
     final raw = res.data;
     if (raw is Map) {
       return Map<String, dynamic>.from(raw);
@@ -58,7 +65,7 @@ class AuditService {
 
   /// Envia o arquivo ao Storage e pede ao servidor para registrá-lo (hash SHA-256).
   static Future<Map<String, dynamic>> uploadAndRegister({
-    required String uid,
+    String uid = '',
     required String fileName,
     required List<int> bytes,
     required int year,
@@ -67,8 +74,10 @@ class AuditService {
     String description = '',
   }) async {
     final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    // A pasta é a da EMPRESA ativa; o parâmetro uid só existe por compatibilidade.
+    final companyId = CompanyContext.current.companyId;
     final path =
-        'audit_docs/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
+        'audit_docs/$companyId/${DateTime.now().millisecondsSinceEpoch}_$safeName';
     final ref = FirebaseStorage.instance.ref(path);
     await ref.putData(Uint8List.fromList(bytes),
         SettableMetadata(contentType: contentTypeFor(fileName)));

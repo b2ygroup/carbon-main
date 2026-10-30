@@ -9,6 +9,7 @@
 
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
+const {createRetirementCore} = require("./retirement_ledger");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -16,16 +17,13 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 const Timestamp = admin.firestore.Timestamp;
+const retirement = createRetirementCore({db, FieldValue, Timestamp});
 
 const OPTS = {region: "southamerica-east1", memory: "256MiB"};
 const STANDARDS = ["", "Verra (VCS)", "Gold Standard", "Outro"];
 
 function text(v, max) {
   return String(v === undefined || v === null ? "" : v).trim().slice(0, max);
-}
-
-function isHttps(url) {
-  return /^https:\/\/[^\s]+$/.test(url);
 }
 
 async function requireAdmin(request) {
@@ -187,34 +185,15 @@ exports.adminManageCertifiedOffset = onCall(OPTS, async (request) => {
       if (o.status !== "paid") {
         throw new HttpsError("failed-precondition", "O pagamento ainda não foi confirmado.");
       }
-      const registry = text(d.registry, 120);
-      const serials = text(d.serials, 2000);
-      const retirementUrl = text(d.retirementUrl, 500);
-      const certificateUrl = text(d.certificateUrl, 500);
-      if (!registry || !serials) {
-        throw new HttpsError("invalid-argument", "Informe o registro e os números de série aposentados.");
-      }
-      if (retirementUrl && !isHttps(retirementUrl)) {
-        throw new HttpsError("invalid-argument", "O link do registro deve começar com https://");
-      }
-      if (certificateUrl && !isHttps(certificateUrl)) {
-        throw new HttpsError("invalid-argument", "O link do certificado deve começar com https://");
-      }
-      const quantity = Number(d.quantity) > 0 ? Number(d.quantity) : o.tonnes;
+      if (!o.companyId) throw new HttpsError("failed-precondition", "Pedido sem empresa vinculada.");
+      const r = await retirement.commit(tx, {orderId, order: o, input: d, actorUid: adminUid});
       tx.update(ref, {
         ...base,
         status: "retired",
-        retirement: {
-          registry,
-          serials,
-          retirementUrl,
-          certificateUrl,
-          quantity,
-          beneficiary: text(d.beneficiary, 200) || (o.contact && o.contact.name) || "",
-          retiredAt: FieldValue.serverTimestamp(),
-        },
+        retirement: r.retirement,
+        verificationCode: r.code,
       });
-      return {status: "retired"};
+      return {status: "retired", verificationCode: r.code, recordHash: r.recordHash};
     }
 
     if (action === "cancel") {

@@ -18,11 +18,15 @@ class InventoryEntryScreen extends StatefulWidget {
   final int defaultYear;
   final List<String> knownFacilities;
 
+  /// Categoria sugerida pelo guia do setor (só vale para lançamento novo).
+  final String? initialCategory;
+
   const InventoryEntryScreen({
     super.key,
     this.existing,
     required this.defaultYear,
     this.knownFacilities = const [],
+    this.initialCategory,
   });
 
   @override
@@ -79,8 +83,13 @@ class _InventoryEntryScreenState extends State<InventoryEntryScreen> {
       _facilityController.text = e.facility;
     } else {
       _year = widget.defaultYear;
-      _scope = 1;
-      _category = InventoryCatalog.forScope(1).first.key;
+      final wanted = widget.initialCategory;
+      final match = wanted == null
+          ? null
+          : InventoryCatalog.all.where((c) => c.key == wanted).toList();
+      final found = (match != null && match.isNotEmpty) ? match.first : null;
+      _scope = found?.scope ?? 1;
+      _category = found?.key ?? InventoryCatalog.forScope(1).first.key;
       _method = 'calculado';
       _verification = 'declared';
       _tonsAuto = true;

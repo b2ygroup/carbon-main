@@ -47,6 +47,9 @@ String offFmtTs(dynamic ts) {
 final FirebaseFunctions offFn =
     FirebaseFunctions.instanceFor(region: 'southamerica-east1');
 
+/// Página pública onde qualquer pessoa confere um certificado pelo código.
+const String kCertificateVerifyUrl = 'https://carbonsite-8f282.web.app/certificado/';
+
 Future<Map<String, dynamic>> offCall(String name, Map<String, dynamic> data) async {
   final res = await offFn.httpsCallable(name).call(data);
   final d = res.data;

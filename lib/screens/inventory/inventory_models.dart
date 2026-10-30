@@ -158,6 +158,15 @@ const Map<String, String> kEventLabels = {
   'dossier_generated': 'Dossiê gerado',
   'submitted_for_verification': 'Enviado para verificação',
   'cycle_reopened': 'Inventário reaberto após alteração',
+  'member_invited': 'Convite enviado à equipe',
+  'member_joined': 'Pessoa entrou na equipe',
+  'member_role_changed': 'Perfil de acesso alterado',
+  'member_removed': 'Pessoa removida da equipe',
+  'invite_revoked': 'Convite revogado',
+  'role_created': 'Perfil de acesso criado',
+  'role_updated': 'Perfil de acesso alterado',
+  'role_deleted': 'Perfil de acesso apagado',
+  'offset_retired': 'Compensação certificada aposentada',
 };
 
 class AuditDocument {
@@ -233,6 +242,10 @@ class AuditEventView {
   final String summary;
   final String hash;
   final String prevHash;
+  final String actorName;
+  final String actorRole;
+  final String actorTitle;
+  final String actorRoleLabel;
 
   const AuditEventView({
     required this.seq,
@@ -242,6 +255,10 @@ class AuditEventView {
     required this.summary,
     required this.hash,
     required this.prevHash,
+    this.actorName = '',
+    this.actorRole = '',
+    this.actorTitle = '',
+    this.actorRoleLabel = '',
   });
 
   factory AuditEventView.fromMap(Map<dynamic, dynamic> m) => AuditEventView(
@@ -252,6 +269,10 @@ class AuditEventView {
         summary: (m['summary'] ?? '').toString(),
         hash: (m['hash'] ?? '').toString(),
         prevHash: (m['prevHash'] ?? '').toString(),
+        actorName: (m['actorName'] ?? '').toString(),
+        actorRole: (m['actorRole'] ?? '').toString(),
+        actorTitle: (m['actorTitle'] ?? '').toString(),
+        actorRoleLabel: (m['actorRoleLabel'] ?? '').toString(),
       );
 }
 

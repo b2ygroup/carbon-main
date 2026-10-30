@@ -104,6 +104,21 @@ FUNCOES=(
   "southamerica-east1:verifyPlateExternal"
   "us-central1:cleanupDuplicateVehicleModels"
   "us-central1:grantAdminRole"
+  "southamerica-east1:importEmissionDeclarations"
+  "southamerica-east1:getInventoryReferences"
+  "southamerica-east1:createStripeProductCheckout"
+  "southamerica-east1:adminExpireStaleP2PPurchases"
+  "southamerica-east1:inviteCompanyMember"
+  "southamerica-east1:acceptCompanyInvite"
+  "southamerica-east1:listCompanyTeam"
+  "southamerica-east1:updateCompanyMember"
+  "southamerica-east1:removeCompanyMember"
+  "southamerica-east1:revokeCompanyInvite"
+  "southamerica-east1:getMyCompanyAccess"
+  "southamerica-east1:createCompanyRole"
+  "southamerica-east1:updateCompanyRole"
+  "southamerica-east1:deleteCompanyRole"
+  "southamerica-east1:verifyRetirementCertificate"
 )
 
 OK=0; JA=0; FALTA=()

@@ -14,15 +14,28 @@ service firebase.storage {
       allow delete: if false;
     }
 
-    // Evidências do inventário de emissões da empresa (PDF ou imagem): cada
-    // empresa envia e lê só os próprios arquivos, na pasta com o próprio uid.
-    // Documentos do dossiê de auditoria (notas, faturas, MTR, laudos, planilhas):
-    // cada empresa envia e lê só os próprios arquivos. O servidor calcula o hash
-    // e registra o documento; apagar só é possível pela função removeAuditDocument.
-    match /audit_docs/{userId}/{fileName} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+    // Documentos do dossiê de auditoria (notas, faturas, MTR, laudos, planilhas).
+    // A pasta é a da EMPRESA. Ela mesma e quem tem a permissão de documentos enviam;
+    // os demais perfis só leem. O servidor calcula o hash e registra o documento;
+    // apagar só é possível pela função removeAuditDocument.
+    function isAuditMember(companyId) {
+      let ref = /databases/(default)/documents/company_members/$(companyId + '_' + request.auth.uid);
+      return firestore.exists(ref)
+          && firestore.get(ref).data.status == 'active'
+          && (firestore.get(ref).data.get('expiresAtMs', null) == null
+              || firestore.get(ref).data.expiresAtMs > request.time.toMillis());
+    }
+    // Anexar documento depende da permissão "documents" do perfil da pessoa
+    // (gravada no vínculo pelo servidor), não do nome do perfil.
+    function canAttachAuditDoc(companyId) {
+      return isAuditMember(companyId)
+          && ('documents' in firestore.get(/databases/(default)/documents/company_members/$(companyId + '_' + request.auth.uid)).data.get('permissions', []));
+    }
+    match /audit_docs/{companyId}/{fileName} {
+      allow read: if request.auth != null
+                  && (request.auth.uid == companyId || isAuditMember(companyId));
       allow create: if request.auth != null
-                    && request.auth.uid == userId
+                    && (request.auth.uid == companyId || canAttachAuditDoc(companyId))
                     && request.resource.size < 20 * 1024 * 1024
                     && (request.resource.contentType.matches('image/.*')
                         || request.resource.contentType == 'application/pdf'

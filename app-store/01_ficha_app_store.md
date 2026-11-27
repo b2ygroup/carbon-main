@@ -82,7 +82,7 @@ Esta versão não tem compras no app nem pagamentos: carteira, PIX e Banco não 
 ```
 
 ## Privacidade do app (App Privacy)
-Coletado, vinculado ao usuário, sem rastreamento, finalidade "Funcionalidade do app": Nome, E-mail, Telefone, ID do usuário, Outras informações de contato (CPF/CNPJ), Localização precisa e aproximada, Fotos, Conteúdo do usuário (documentos), Interações com o produto. Sem rastreamento, sem anúncios de terceiros.
+Coletado, vinculado ao usuário, sem rastreamento, finalidade "Funcionalidade do app": Nome, E-mail, Telefone, Endereço físico, Outras informações de contato (CPF/CNPJ), ID do usuário, Localização precisa e aproximada, Fotos ou vídeos, Outros conteúdos de usuário (documentos, viagens). Interações com o produto (trilha de auditoria das ações, igual à Segurança dos dados do Google Play). Sem SDK de análise ou de falhas, então não marcar Diagnóstico. Sem rastreamento, sem anúncios de terceiros.
 
 ## Capturas de tela
 Pasta `app-store/` (1320×2868, iPhone 6,9"): 01-jornada, 02-projetos, 03-tipos-de-projeto, 04-cockpit-do-projeto, 05-area-de-mata, 06-viagem-de-carro.

@@ -1,6 +1,6 @@
 // functions/segments.js
 //
-// Segmentos de uso do usuário: vehicle (veículos/frota), construction (obras), forest (área de mata), flight (voos), recycling (reciclagem), inventory (inventário de emissões da empresa).
+// Segmentos de uso do usuário: vehicle (veículos/frota), construction (obras), forest (área de mata), flight (voos), recycling (reciclagem), inventory (inventário de emissões da empresa), bank (demonstração do extrato de carbono para bancos), finance (financiamento sustentável: dossiê de provas para crédito verde), project (projetos de carbono: estruturar, pedir documentos, controlar e entregar o projeto).
 // Guardados em users/{uid}.segments. Leitura e escrita passam por aqui para não depender das regras do Firestore.
 // Se a conta ainda não tem segmentos, deriva da escolha de jornada feita no cadastro
 // (users/{uid}.discoveryData.initialJourneySelection).
@@ -14,7 +14,7 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 
-const VALID_SEGMENTS = ["vehicle", "construction", "forest", "flight", "recycling", "inventory"];
+const VALID_SEGMENTS = ["vehicle", "construction", "forest", "flight", "recycling", "inventory", "bank", "finance", "project"];
 
 // Jornadas do cadastro -> segmentos do app.
 const JOURNEY_TO_SEGMENT = {
@@ -25,6 +25,9 @@ const JOURNEY_TO_SEGMENT = {
   viagens_aereas: "flight",
   reciclagem: "recycling",
   empresas_inventario: "inventory",
+  projetos_carbono: "project",
+  banco_extrato: "bank",
+  financiamento: "finance",
 };
 
 function segmentsFromJourneys(journeys) {

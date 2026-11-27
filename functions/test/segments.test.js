@@ -16,7 +16,7 @@ jest.mock("firebase-admin", () => {
   return {apps: [{}], initializeApp: () => {}, firestore};
 });
 
-const {getUserSegments} = require("../segments");
+const {getUserSegments, setUserSegments} = require("../segments");
 
 const call = (uid) => getUserSegments.run({auth: uid ? {uid} : null, data: {}});
 
@@ -53,5 +53,37 @@ describe("getUserSegments", () => {
 
   test("usuário sem nada volta lista vazia", async () => {
     expect((await call("u3")).segments).toEqual([]);
+  });
+});
+
+describe("jornada Financiamento sustentável", () => {
+  test("o segmento finance é aceito ao salvar e aparece na leitura", async () => {
+    mockStore.set("u10", {accountType: "PJ"});
+    const saved = await setUserSegments.run({auth: {uid: "u10"}, data: {segments: ["finance", "forest"]}});
+    expect(saved.segments).toEqual(["forest", "finance"]);
+    expect((await call("u10")).segments).toEqual(["forest", "finance"]);
+  });
+});
+
+describe("jornada Projetos de carbono", () => {
+  test("o segmento project é aceito ao salvar e aparece na leitura", async () => {
+    mockStore.set("u11", {accountType: "PJ"});
+    const saved = await setUserSegments.run({auth: {uid: "u11"}, data: {segments: ["project", "forest"]}});
+    expect(saved.segments).toEqual(["forest", "project"]);
+    expect((await call("u11")).segments).toEqual(["forest", "project"]);
+  });
+});
+
+describe("jornada Banco (demonstração)", () => {
+  test("o segmento bank é aceito ao salvar e aparece na leitura", async () => {
+    mockStore.set("u9", {accountType: "PF"});
+    const saved = await setUserSegments.run({auth: {uid: "u9"}, data: {segments: ["forest", "bank"]}});
+    expect(saved.segments).toEqual(["forest", "bank"]);
+    expect((await call("u9")).segments).toEqual(["forest", "bank"]);
+  });
+
+  test("segmento desconhecido continua recusado", async () => {
+    mockStore.set("u8", {accountType: "PF"});
+    await expect(setUserSegments.run({auth: {uid: "u8"}, data: {segments: ["banco_inexistente"]}})).rejects.toThrow();
   });
 });

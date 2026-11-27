@@ -3,6 +3,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:carbon/screens/offsets/certified_offsets_screen.dart';
+import 'package:carbon/config/store_build.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -29,6 +31,7 @@ import 'package:carbon/screens/premium_screen.dart';
 import 'package:carbon/screens/registration_screen.dart';
 import 'package:carbon/screens/reports_screen.dart';
 import 'package:carbon/screens/privacy_data_sheet.dart';
+import 'package:carbon/screens/profile/delete_account_flow.dart';
 import 'package:carbon/screens/trade_b2y_screen.dart';
 import 'package:carbon/screens/transaction_history_screen.dart';
 import 'package:carbon/screens/trip_history_screen.dart';
@@ -820,28 +823,52 @@ class _DashboardScreenState extends State<DashboardScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Você não possui B2Y Coins suficientes.',
+                    kStoreBuild
+                        ? 'Para compensar estas emissões, peça uma cotação de crédito de carbono certificado.'
+                        : 'Você não possui B2Y Coins suficientes.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.redAccent[100]),
+                    style: TextStyle(
+                        color: kStoreBuild
+                            ? Colors.white70
+                            : Colors.redAccent[100]),
                   ),
                   const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.pix),
-                    label: const Text('Comprar B2Y Coins via PIX'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.cyanAccent[400],
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size(double.infinity, 44),
+                  if (!kStoreBuild)
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.pix),
+                      label: const Text('Comprar B2Y Coins via PIX'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.cyanAccent[400],
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size(double.infinity, 44),
+                      ),
+                      onPressed: () {
+                        Navigator.of(dialogBuildContext).pop();
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (ctx) => const BuyCoinsScreen(),
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.verified_outlined),
+                      label: const Text('Pedir cotação de compensação'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.cyanAccent[400],
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size(double.infinity, 44),
+                      ),
+                      onPressed: () {
+                        Navigator.of(dialogBuildContext).pop();
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (ctx) => const CertifiedOffsetsScreen(),
+                          ),
+                        );
+                      },
                     ),
-                    onPressed: () {
-                      Navigator.of(dialogBuildContext).pop();
-                      navigator.push(
-                        MaterialPageRoute(
-                          builder: (ctx) => const BuyCoinsScreen(),
-                        ),
-                      );
-                    },
-                  ),
                 ],
               ),
             const SizedBox(height: 8),
@@ -4019,6 +4046,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           context,
         ).push(MaterialPageRoute(builder: (_) => const ReportsScreen())),
       ),
+      if (!kStoreBuild)
       _NavItem(
         icon: Icons.store,
         label: 'Loja B2Y',
@@ -4040,6 +4068,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           MaterialPageRoute(builder: (_) => const ConstructionHomeScreen()),
         ),
       ),
+      if (!kStoreBuild)
       _NavItem(
         icon: Icons.star,
         label: 'Seja PRO',
@@ -4277,8 +4306,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       children: [
         _buildGpsTrackingTabContent(theme, subtleTextColor, primaryColor),
         const SizedBox(height: 24),
-        const DigitalWalletCard(),
-        const SizedBox(height: 20),
+        if (!kStoreBuild) ...[
+          const DigitalWalletCard(),
+          const SizedBox(height: 20),
+        ],
         _buildIndicatorsSection(userId),
         const SizedBox(height: 16),
         GreenJourneyCard(userId: userId),
@@ -4379,9 +4410,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
                 const SizedBox(height: 8),
                 InkWell(
-                  onTap: () => launchUrl(Uri.parse('mailto:b2ylion@gmail.com')),
+                  onTap: () => launchUrl(Uri.parse('mailto:leonardo.alves@appcarbon.com.br')),
                   child: const Text(
-                    'b2ylion@gmail.com',
+                    'leonardo.alves@appcarbon.com.br',
                     style: TextStyle(
                       color: Colors.cyanAccent,
                       decoration: TextDecoration.underline,
@@ -4429,8 +4460,24 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
                 const SizedBox(height: 8),
                 InkWell(
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showDeleteAccountFlow(this.context);
+                  },
+                  child: const Text(
+                    'Excluir minha conta',
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.redAccent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                InkWell(
                   onTap: () => launchUrl(
-                    Uri.parse('https://b2y-carbon-app.web.app/privacy.html'),
+                    Uri.parse(kPrivacyPolicyUrl),
+                    mode: LaunchMode.externalApplication,
                   ),
                   child: const Text(
                     'Política de Privacidade',

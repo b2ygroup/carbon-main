@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SavedCredentials {
   final String email;
@@ -168,21 +169,36 @@ class BiometricLoginService {
     } catch (_) {}
   }
 
-  /// Último e-mail usado com sucesso (não é segredo). Volta preenchido na
-  /// tela de login, mesmo sem biometria.
+  /// Último e-mail usado com sucesso (não é segredo, nunca a senha). Volta
+  /// preenchido na tela de login, mesmo sem biometria.
+  ///
+  /// Fica em dois lugares: no armazenamento seguro e numa cópia simples em
+  /// SharedPreferences. A cópia simples entra no backup automático do Android
+  /// (ver res/xml/backup_rules.xml), então volta sozinha quando o app é
+  /// reinstalado e restaurado pela conta Google.
   static Future<String?> lastEmail() async {
     if (kIsWeb) return null;
     try {
-      return await _storage.read(key: _kLastEmail);
-    } catch (_) {
-      return null;
-    }
+      final v = await _storage.read(key: _kLastEmail);
+      if (v != null && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final v = prefs.getString(_kLastEmail);
+      if (v != null && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    return null;
   }
 
   static Future<void> saveLastEmail(String email) async {
-    if (kIsWeb) return;
+    final clean = email.trim();
+    if (kIsWeb || clean.isEmpty) return;
     try {
-      await _storage.write(key: _kLastEmail, value: email.trim());
+      await _storage.write(key: _kLastEmail, value: clean);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLastEmail, clean);
     } catch (_) {}
   }
 

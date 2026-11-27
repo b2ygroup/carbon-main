@@ -28,7 +28,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// 1) ativar o provedor Apple no Firebase (Authentication > Sign-in method) e
 /// 2) adicionar a capability "Sign in with Apple" no Xcode (Runner > Signing &
 /// Capabilities). A Apple exige esse botão quando o app oferece Google.
-const bool kAppleSignInEnabled = false;
+const bool kAppleSignInEnabled = true;
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -246,7 +246,9 @@ class _AuthScreenState extends State<AuthScreen> {
         accessToken: tokens.accessToken,
         idToken: tokens.idToken,
       );
-      await FirebaseAuth.instance.signInWithCredential(credential);
+      final cred = await FirebaseAuth.instance.signInWithCredential(credential);
+      final mail = cred.user?.email ?? account.email;
+      if (mail.isNotEmpty) BiometricLoginService.saveLastEmail(mail);
       HapticFeedback.lightImpact();
     } catch (e) {
       _socialFailure(e, 'Google');
@@ -262,7 +264,11 @@ class _AuthScreenState extends State<AuthScreen> {
       final provider = AppleAuthProvider()
         ..addScope('email')
         ..addScope('name');
-      await FirebaseAuth.instance.signInWithProvider(provider);
+      final cred = await FirebaseAuth.instance.signInWithProvider(provider);
+      final mail = cred.user?.email;
+      if (mail != null && mail.isNotEmpty) {
+        BiometricLoginService.saveLastEmail(mail);
+      }
       HapticFeedback.lightImpact();
     } catch (e) {
       _socialFailure(e, 'Apple');
@@ -371,7 +377,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   _buildContactRow(Icons.public, "Website",
                       "group-tau.vercel.app", "https://group-tau.vercel.app/"),
                   _buildContactRow(Icons.email_outlined, "Email",
-                      "b2ylion@gmail.com", "mailto:b2ylion@gmail.com"),
+                      "leonardo.alves@appcarbon.com.br", "mailto:leonardo.alves@appcarbon.com.br"),
                   _buildContactRow(Icons.phone_iphone_rounded, "Celular",
                       "+55 11 98232-3459", "https://wa.me/5511982323459"),
                 ],

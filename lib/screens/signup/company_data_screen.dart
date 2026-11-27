@@ -3,10 +3,12 @@
 // Cadastro empresarial: a pessoa digita o CNPJ e a razão social, o ramo, o
 // telefone e o endereço vêm preenchidos da Receita Federal (via BrasilAPI).
 
-import 'package:carbon/screens/signup/company_discovery_screen.dart';
+import 'package:carbon/screens/signup/journey_selection_screen.dart';
 import 'package:carbon/screens/signup/widgets/signup_widgets.dart';
 import 'package:carbon/screens/terms_acceptance_screen.dart';
 import 'package:carbon/services/br_lookup_service.dart';
+import 'package:carbon/services/email_verification.dart';
+import 'package:carbon/services/signup_gate.dart';
 import 'package:carbon/services/wallet_service.dart';
 import 'package:carbon/utils/br_documents.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -200,6 +202,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
     User? createdUser;
 
     try {
+      signupInProgress.value = true;
       final userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
@@ -241,6 +244,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
           .doc(userId)
           .set(companyData);
       await WalletService().initializeWallet(userId);
+      await sendVerificationEmail(createdUser);
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -250,15 +254,18 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (_) => CompanyDiscoveryScreen(user: createdUser!),
+            builder: (_) =>
+                JourneySelectionScreen(user: createdUser!, isCompany: true),
           ));
     } on FirebaseAuthException catch (err) {
+      signupInProgress.value = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(_authErrorMessage(err)),
             backgroundColor: kSignupError));
       }
     } catch (err) {
+      signupInProgress.value = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('Erro inesperado ao salvar dados da empresa: $err'),

@@ -32,7 +32,7 @@ class AppConstants {
 
   // --- INFORMAÇÕES DE CONTATO E SOBRE ---
 
-  static const String contactEmail = 'b2ylion@gmail.com';
+  static const String contactEmail = 'leonardo.alves@appcarbon.com.br';
   static const String contactPhone = '+5511965520979';
   static const String contactPhoneUrl = 'https://wa.me/5511965520979';
   static const String companyWebsiteUrl = 'https://group-tau.vercel.app/';

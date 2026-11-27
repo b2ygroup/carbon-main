@@ -116,6 +116,26 @@ service cloud.firestore {
       }
     }
 
+    // Projetos de carbono (estruturação, documentos e controle). Só o dono lê;
+    // toda gravação passa pelas funções do servidor (carbon_projects.js).
+    match /carbon_projects/{projectId} {
+      allow read: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow write: if false;
+
+      match /documents/{docId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/carbon_projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin()
+        );
+        allow write: if false;
+      }
+      match /activity/{eventId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/carbon_projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin()
+        );
+        allow write: if false;
+      }
+    }
+
     match /vehicles/{licensePlate} {
       allow read: if isSignedIn() && (resource.data.userId == request.auth.uid
           || resource.data.companyId == request.auth.uid
@@ -277,5 +297,19 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
     }
+    // Jogo "Guardiões das Cidades": coleções só do servidor (Cloud Functions).
+    // Nenhum dado pessoal; o app nunca lê nem escreve aqui diretamente.
+    match /jogo_config/{doc} { allow read, write: if false; }
+    match /jogo_tickets/{doc} { allow read, write: if false; }
+    match /jogo_turmas/{doc} { allow read, write: if false; }
+    match /jogo_cidades/{doc=**} { allow read, write: if false; }
+    match /jogo_semanas/{doc=**} { allow read, write: if false; }
+    match /jogo_pedidos/{doc} { allow read, write: if false; }
+    match /jogo_jogadores/{doc} { allow read, write: if false; }
+    // API para bancos: coleções só do servidor (Cloud Functions). Chaves guardam só o hash do segredo.
+    match /partner_api_keys/{doc} { allow read, write: if false; }
+    match /partner_rate/{doc} { allow read, write: if false; }
+    match /partner_api_log/{doc} { allow read, write: if false; }
+    match /partner_offset_requests/{doc} { allow read, write: if false; }
   }
 }

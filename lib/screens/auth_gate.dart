@@ -5,6 +5,9 @@ import 'package:carbon/providers/wallet_provider.dart';
 import 'package:carbon/screens/auth_screen.dart';
 import 'package:carbon/screens/segments/segment_shell_screen.dart';
 import 'package:carbon/screens/splash_screen.dart';
+import 'package:carbon/screens/verify_email_screen.dart';
+import 'package:carbon/services/email_verification.dart';
+import 'package:carbon/services/signup_gate.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -19,9 +22,20 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _showSplashScreen = true;
 
+  void _onSignupGateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    signupInProgress.removeListener(_onSignupGateChanged);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    signupInProgress.addListener(_onSignupGateChanged);
     // MUDANÇA: Aumentei a duração de 3 para 6 segundos.
     // Isso dará tempo para todas as suas animações, incluindo a última, serem executadas.
     Future.delayed(const Duration(seconds: 6), () {
@@ -43,7 +57,20 @@ class _AuthGateState extends State<AuthGate> {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final user = snapshot.data!;
+          // Cadastro em andamento: a casca do app só abre depois que a pessoa
+          // escolher as áreas (evita pedir a escolha duas vezes).
+          if (signupInProgress.value) {
+            return const Scaffold(backgroundColor: Colors.black);
+          }
+          final user = FirebaseAuth.instance.currentUser ?? snapshot.data!;
+
+          // Contas novas (e-mail e senha) só entram no app depois de confirmar
+          // o e-mail. Contas antigas não são afetadas.
+          if (needsEmailVerification(user)) {
+            return VerifyEmailScreen(onVerified: () {
+              if (mounted) setState(() {});
+            });
+          }
 
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {

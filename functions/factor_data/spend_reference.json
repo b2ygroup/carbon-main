@@ -1,0 +1,7 @@
+{
+  "libraryId": "gasto-referencia-br",
+  "status": "aguardando_importacao",
+  "version": "0",
+  "note": "Tabela OFICIAL de fatores por gasto (kg CO2e por real) ainda NÃO importada. Nenhum número foi digitado de memória. Importe com scripts/importar_fatores_gasto.py a partir de uma fonte pública com licença registrada, valide com especialista e só então mude o status para 'validada'. Enquanto isso, o ambiente de produção da API de bancos recusa cálculo.",
+  "entries": []
+}

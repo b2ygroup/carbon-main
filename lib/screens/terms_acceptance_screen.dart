@@ -126,7 +126,7 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                     _p('Podemos ajustar regras de geração, precificação e uso das B2Y Coins, ou suspender funções, mediante aviso no Aplicativo, inclusive para cumprir exigências legais ou regulatórias.'),
                     _h2('8. Compras e Pagamentos'),
                     _p('A compra de B2Y Coins via PIX é confirmada manualmente após a verificação do pagamento pela nossa equipe, o que pode levar algumas horas úteis. Compras corporativas em volume seguem o mesmo princípio, com as condições vigentes na solicitação.'),
-                    _p('Pedidos de reembolso devem ser enviados para b2ylion@gmail.com e serão analisados caso a caso, considerando seus direitos legais e o fato de que o saldo já creditado ou utilizado pode não ser reembolsável. O prazo de arrependimento previsto no Código de Defesa do Consumidor é respeitado nas compras realizadas fora do estabelecimento comercial.'),
+                    _p('Pedidos de reembolso devem ser enviados para leonardo.alves@appcarbon.com.br e serão analisados caso a caso, considerando seus direitos legais e o fato de que o saldo já creditado ou utilizado pode não ser reembolsável. O prazo de arrependimento previsto no Código de Defesa do Consumidor é respeitado nas compras realizadas fora do estabelecimento comercial.'),
                     _h2('9. Transações entre Usuários (P2P)'),
                     _p('O Aplicativo permite que usuários publiquem ordens de venda de B2Y Coins a outros usuários, com preço definido pelo vendedor. O B2Y Carbon atua apenas como intermediador técnico, não custodia valores em nome dos usuários além do registro interno de saldos, e não garante a legitimidade nem a conveniência de qualquer negociação.'),
                     _p('Podemos cancelar ordens e ajustar saldos em caso de erro comprovado ou suspeita de fraude, com registro de auditoria, e podemos suspender ou limitar esse recurso a qualquer momento por exigência legal ou regulatória.'),
@@ -145,7 +145,7 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                     _h2('16. Legislação Aplicável e Foro'),
                     _p('Estes Termos são regidos pelas leis da República Federativa do Brasil. Fica eleito o foro do domicílio do usuário para dirimir controvérsias, salvo disposição legal em contrário.'),
                     _h2('17. Contato'),
-                    _p('Dúvidas sobre estes Termos: b2ylion@gmail.com ou WhatsApp +55 11 98232-3459.'),
+                    _p('Dúvidas sobre estes Termos: leonardo.alves@appcarbon.com.br ou WhatsApp +55 11 98232-3459.'),
                     const SizedBox(height: 20),
                     Center(
                       child: Text('— Fim do documento —',

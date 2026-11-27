@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "544109164765-lkg96vtuib4af2ur9f2bpsirab0ci95r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.b2ygroup.carbonmain",
+            "certificate_hash": "2e3089685c0ca06032611226481e37d70b779836"
+          }
+        },
+        {
           "client_id": "544109164765-uqhqd1t9c91mp4hf57mft61mv9o0j6pt.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

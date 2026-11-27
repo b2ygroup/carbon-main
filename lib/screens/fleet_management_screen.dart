@@ -1,4 +1,5 @@
 // lib/screens/fleet_management_screen.dart
+import 'package:carbon/config/store_build.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -285,6 +286,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                 ));
               },
             ),
+            if (!kStoreBuild)
             IconButton(
               icon: const Icon(Icons.local_offer_outlined),
               tooltip: 'Compra em Volume',

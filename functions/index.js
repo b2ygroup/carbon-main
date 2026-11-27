@@ -1168,5 +1168,12 @@ Object.assign(exports, require("./vehicles").createVehicleFunctions({db, FieldVa
 Object.assign(exports, require("./company_impact").createImpactFunctions({db, FieldValue}));
 Object.assign(exports, require("./plate_lookup").createPlateFunctions({db, FieldValue, logger}));
 Object.assign(exports, require("./incentives").createIncentiveFunctions({db, FieldValue}));
+Object.assign(exports, require("./carbon_projects").createProjectFunctions({db, FieldValue}));
+Object.assign(exports, require("./account_deletion").createAccountDeletionFunctions({db, FieldValue}));
 Object.assign(exports, require("./product_footprint").createProductFunctions({db, FieldValue}));
 Object.assign(exports, require("./product_assurance").createAssuranceFunctions({db, FieldValue}));
+Object.assign(exports, require("./jogo_cidades").createJogoFunctions({db, FieldValue, logger}));
+Object.assign(exports, require("./partner_api").createPartnerFunctions({
+  db, FieldValue,
+  verifyCertificate: (code) => require("./retirement_ledger").createRetirementCore({db, FieldValue, Timestamp: admin.firestore.Timestamp}).verify(code),
+}));

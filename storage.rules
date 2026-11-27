@@ -46,6 +46,30 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Documentos dos projetos de carbono. A pasta é a do dono; o nome do arquivo começa com o id do projeto.
+    // O servidor calcula o hash e registra o documento (registerProjectDocument).
+    // Apagar só é possível pela função removeProjectDocument.
+    match /carbon_project_docs/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.size < 25 * 1024 * 1024
+                    && (request.resource.contentType.matches('image/.*')
+                        || request.resource.contentType == 'application/pdf'
+                        || request.resource.contentType == 'text/csv'
+                        || request.resource.contentType == 'text/plain'
+                        || request.resource.contentType == 'application/zip'
+                        || request.resource.contentType == 'application/json'
+                        || request.resource.contentType == 'application/geo+json'
+                        || request.resource.contentType == 'application/vnd.google-earth.kml+xml'
+                        || request.resource.contentType == 'application/msword'
+                        || request.resource.contentType == 'application/vnd.ms-excel'
+                        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                        || request.resource.contentType == 'application/octet-stream');
+      allow update, delete: if false;
+    }
+
     // Foto de perfil (pessoa ou empresa): só o dono envia e lê o próprio arquivo.
     match /profile_photos/{userId}/{fileName} {
       allow read: if request.auth != null;

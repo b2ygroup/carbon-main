@@ -2,7 +2,7 @@
 # Publica as entregas para empresas e indústrias, em ordem, parando no primeiro erro:
 #  1) testes do servidor
 #  2) regras do Firestore e do Storage (equipe lê e anexa documentos)
-#  3) funções em lotes pequenos (cota do Google): inventário, importação, fatores, Stripe, P2P
+#  3) funções em lotes de 2 (a cota de CPU do Cloud Run na região não aguenta mais que isso): inventário, importação, fatores, Stripe, P2P
 #  4) análise do app
 #  5) app (Android/web), site e iPhone
 # Uso: bash scripts/publicar_empresas.sh
@@ -27,7 +27,19 @@ sleep 90
 firebase deploy --only functions:createStripeProductCheckout,functions:stripeWebhook,functions:adminExpireStaleP2PPurchases,functions:expireStaleP2PPurchases --project "$PROJETO"
 echo ">> Aguardando 90s para a cota liberar..."
 sleep 90
-firebase deploy --only functions:inviteCompanyMember,functions:acceptCompanyInvite,functions:listCompanyTeam,functions:updateCompanyMember,functions:removeCompanyMember,functions:revokeCompanyInvite,functions:getMyCompanyAccess,functions:createCompanyRole,functions:updateCompanyRole,functions:deleteCompanyRole --project "$PROJETO"
+firebase deploy --only functions:inviteCompanyMember,functions:acceptCompanyInvite --project "$PROJETO"
+echo ">> Aguardando 90s para a cota liberar..."
+sleep 90
+firebase deploy --only functions:listCompanyTeam,functions:updateCompanyMember --project "$PROJETO"
+echo ">> Aguardando 90s para a cota liberar..."
+sleep 90
+firebase deploy --only functions:removeCompanyMember,functions:revokeCompanyInvite --project "$PROJETO"
+echo ">> Aguardando 90s para a cota liberar..."
+sleep 90
+firebase deploy --only functions:getMyCompanyAccess,functions:createCompanyRole --project "$PROJETO"
+echo ">> Aguardando 90s para a cota liberar..."
+sleep 90
+firebase deploy --only functions:updateCompanyRole,functions:deleteCompanyRole --project "$PROJETO"
 echo ">> Aguardando 90s para a cota liberar..."
 sleep 90
 firebase deploy --only functions:adminManageCertifiedOffset,functions:verifyRetirementCertificate --project "$PROJETO"

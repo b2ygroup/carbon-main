@@ -5,6 +5,7 @@
 // saldo não cobre, o caminho para comprar moedas está a um toque.
 // 1 B2Y Coin = 1 kg de CO₂ — crédito de uso interno, não compensação certificada.
 
+import 'package:carbon/config/store_build.dart';
 import 'package:carbon/screens/buy_coins_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -273,7 +274,7 @@ class _FleetOffsetSheetState extends State<_FleetOffsetSheet> {
                     : 'Compensar ${_fmt(amount)} kg com ${_fmt(amount)} B2Y Coins'),
               ),
             ),
-            if (!_loadingBalance && (balance == null || balance < 1 || missing > 0)) ...[
+            if (!kStoreBuild && !_loadingBalance && (balance == null || balance < 1 || missing > 0)) ...[
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,

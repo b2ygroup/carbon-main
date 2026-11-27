@@ -101,7 +101,7 @@ class _PrivacyBody extends StatelessWidget {
             'Só é coletada durante o registro da viagem. Você pode retirar a permissão nas configurações do aparelho.'),
         _item(Icons.gavel, 'Seus direitos',
             'Acesso, correção, eliminação e informação sobre compartilhamento: peça ao encarregado, '
-            'b2ylion@gmail.com, com resposta em até 15 dias.'),
+            'leonardo.alves@appcarbon.com.br, com resposta em até 15 dias.'),
         const SizedBox(height: 6),
         SizedBox(
           width: double.infinity,

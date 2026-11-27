@@ -1,11 +1,14 @@
 // lib/screens/signup/signup_flow_screen.dart
 //
 // Cadastro pessoal enxuto: nome, CPF (validado na hora), e-mail e senha.
-// Celular e endereço são opcionais; o CEP preenche o endereço sozinho.
+// Celular e endereço são obrigatórios; o CEP preenche o endereço sozinho.
+// Depois de criar a conta, a pessoa escolhe o que quer fazer (JourneySelectionScreen).
 
+import 'package:carbon/screens/signup/journey_selection_screen.dart';
 import 'package:carbon/screens/signup/widgets/signup_widgets.dart';
-import 'package:carbon/screens/signup/widgets/vehicle_form_widget.dart';
 import 'package:carbon/screens/terms_acceptance_screen.dart';
+import 'package:carbon/services/email_verification.dart';
+import 'package:carbon/services/signup_gate.dart';
 import 'package:carbon/services/wallet_service.dart';
 import 'package:carbon/utils/br_documents.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -14,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class SignupFlowScreen extends StatefulWidget {
   const SignupFlowScreen({super.key});
@@ -24,26 +26,14 @@ class SignupFlowScreen extends StatefulWidget {
 }
 
 class _SignupFlowScreenState extends State<SignupFlowScreen> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
   User? _createdUser;
 
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
   bool _acceptedTerms = false;
   bool _obscurePassword = true;
-  bool _showAddress = false;
+  bool _showAddress = true;
   bool _cpfValid = false;
-
-  // Jornadas escolhidas antes do cadastro (tela "O que você quer fazer primeiro?").
-  // O passo de veículo só existe para quem escolheu uma jornada com veículo.
-  static const List<String> _vehicleJourneys = [
-    'dirigir_ganhar',
-    'empresas_frota',
-  ];
-  List<String> _pendingJourneys = const <String>[];
-  bool get _needsVehicleStep =>
-      _pendingJourneys.any((journey) => _vehicleJourneys.contains(journey));
 
   final _nameController = TextEditingController();
   final _cpfController = TextEditingController();
@@ -60,13 +50,11 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
   void initState() {
     super.initState();
     _cpfController.addListener(_onCpfChanged);
-    _loadPendingJourneys();
   }
 
   @override
   void dispose() {
     _cpfController.removeListener(_onCpfChanged);
-    _pageController.dispose();
     _nameController.dispose();
     _cpfController.dispose();
     _phoneController.dispose();
@@ -79,40 +67,6 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
   void _onCpfChanged() {
     final valid = isValidCpf(_cpfController.text);
     if (valid != _cpfValid) setState(() => _cpfValid = valid);
-  }
-
-  Future<void> _loadPendingJourneys() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final pending = prefs.getStringList('pendingJourneySelection') ?? [];
-      if (mounted) setState(() => _pendingJourneys = pending);
-    } catch (e) {
-      debugPrint('Erro ao ler jornadas escolhidas: $e');
-    }
-  }
-
-  /// Grava a escolha de jornadas no cadastro do usuário. Nunca lança erro:
-  /// falhar aqui não pode derrubar a criação da conta.
-  Future<void> _saveJourneySelection(String userId) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final pending = prefs.getStringList('pendingJourneySelection') ?? [];
-      await FirebaseFirestore.instance.collection('users').doc(userId).set({
-        'discoveryData': {
-          'initialJourneySelection': pending,
-          'answeredAt': FieldValue.serverTimestamp(),
-        },
-      }, SetOptions(merge: true));
-      await prefs.remove('pendingJourneySelection');
-    } catch (e) {
-      debugPrint('Erro ao salvar a escolha de jornadas: $e');
-    }
-  }
-
-  /// Termina o cadastro e volta à raiz: o AuthGate abre a casca de segmentos.
-  void _finishSignup() {
-    if (!mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Future<void> _openTerms() async {
@@ -139,9 +93,13 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
 
   Future<void> _submit() async {
     final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) {
-      // Se o erro está no endereço (escondido), abre o bloco.
-      if (!_showAddress && !_address.isEmpty) setState(() => _showAddress = true);
+    if (!isValid) return;
+    if (!_address.isComplete) {
+      setState(() => _showAddress = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Complete o endereço: CEP, rua, número, bairro, cidade e UF.'),
+          backgroundColor: Colors.orangeAccent));
       return;
     }
     if (!_acceptedTerms) {
@@ -156,6 +114,7 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
     setState(() => _isLoading = true);
 
     try {
+      signupInProgress.value = true;
       final userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
@@ -178,8 +137,8 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
         'accountType': 'PF',
         'isAdmin': false,
       };
-      if (phoneDigits.isNotEmpty) userData['phone'] = phoneDigits;
-      if (!_address.isEmpty) userData['address'] = _address.toMap();
+      userData['phone'] = phoneDigits;
+      userData['address'] = _address.toMap();
 
       await FirebaseFirestore.instance
           .collection('users')
@@ -188,24 +147,20 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
       await WalletService().initializeWallet(userId);
 
       // Conta criada. A partir daqui nada pode apagar o usuário.
-      final needsVehicle = _needsVehicleStep;
-      await _saveJourneySelection(userId);
-
-      if (needsVehicle) {
-        _pageController.nextPage(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut);
-      } else {
-        // Voos, obras, mata ou reciclagem: não pede veículo.
-        _finishSignup();
-      }
+      await sendVerificationEmail(_createdUser!);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+          builder: (_) =>
+              JourneySelectionScreen(user: _createdUser!, isCompany: false)));
     } on FirebaseAuthException catch (e) {
+      signupInProgress.value = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(_authErrorMessage(e)),
             backgroundColor: kSignupError));
       }
     } catch (e) {
+      signupInProgress.value = false;
       if (_createdUser != null) {
         await _createdUser!.delete().catchError(
             (err) => debugPrint("Falha crítica ao reverter usuário: $err"));
@@ -221,43 +176,16 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
     }
   }
 
-  void _goToPreviousPage() {
-    _pageController.previousPage(
-        duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-            _needsVehicleStep
-                ? 'Criar conta - Passo ${_currentPage + 1} de 2'
-                : 'Criar conta',
+        title: Text('Criar conta',
             style: GoogleFonts.rajdhani(fontWeight: FontWeight.w600)),
         backgroundColor: Colors.grey[900],
-        leading: _currentPage == 0
-            ? BackButton(onPressed: () => Navigator.of(context).pop())
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new),
-                onPressed: _goToPreviousPage),
+        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
       ),
-      body: PageView(
-        controller: _pageController,
-        physics: const NeverScrollableScrollPhysics(),
-        onPageChanged: (page) => setState(() => _currentPage = page),
-        children: [
-          _buildFormPage(),
-          if (_createdUser != null)
-            VehicleFormWidget(
-                userId: _createdUser!.uid,
-                accountType: 'PF',
-                // O veículo pode ser cadastrado depois, na aba Veículos.
-                onSkip: _finishSignup)
-          else
-            const Center(child: Text("Erro: usuário não criado."))
-        ],
-      ),
+      body: _buildFormPage(),
     );
   }
 
@@ -375,11 +303,10 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.telephoneNumber],
                 decoration: signupInputDecoration(
-                    label: 'Celular (opcional)',
-                    icon: Icons.phone_android_outlined),
+                    label: 'Celular*', icon: Icons.phone_android_outlined),
                 validator: (v) {
                   final digits = onlyDigits(v ?? '');
-                  if (digits.isEmpty) return null;
+                  if (digits.isEmpty) return 'Obrigatório';
                   return digits.length >= 10 ? null : 'Telefone incompleto';
                 },
               ),
@@ -393,12 +320,8 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
                     child: SpinKitWave(color: kSignupPrimary, size: 30.0))
               else
                 ElevatedButton.icon(
-                  icon: Icon(_needsVehicleStep
-                      ? Icons.arrow_forward_ios_rounded
-                      : Icons.check_circle_outline),
-                  label: Text(_needsVehicleStep
-                      ? 'Criar conta e cadastrar veículo'
-                      : 'Criar conta'),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Criar conta'),
                   style: ElevatedButton.styleFrom(
                       backgroundColor: kSignupPrimary,
                       foregroundColor: Colors.black87,
@@ -445,7 +368,7 @@ class _SignupFlowScreenState extends State<SignupFlowScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Endereço (opcional)',
+                        const Text('Endereço*',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600)),

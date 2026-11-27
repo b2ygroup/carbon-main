@@ -1,7 +1,9 @@
 // lib/screens/segments/segment_picker_screen.dart
+import 'package:carbon/config/store_build.dart';
 import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/services/segment_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
@@ -103,17 +105,30 @@ class _SegmentPickerScreenState extends State<SegmentPickerScreen> {
                   const SizedBox(height: 22),
                   ...SegmentCatalog.all
                       .where((info) =>
+                          !(kStoreBuild &&
+                              (info.key == 'bank' || info.key == 'finance')))
+                      .where((info) =>
                           info.key != 'inventory' ||
                           isCompany ||
                           _selected.contains('inventory'))
-                      .map((info) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _SegmentCard(
-                          info: info,
-                          selected: _selected.contains(info.key),
-                          onTap: () => _toggle(info.key),
-                        ),
-                      )),
+                      .toList()
+                      .asMap()
+                      .entries
+                      .map((e) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _SegmentCard(
+                              info: e.value,
+                              selected: _selected.contains(e.value.key),
+                              onTap: () => _toggle(e.value.key),
+                            )
+                                .animate(delay: (70 * e.key).ms)
+                                .fadeIn(duration: 380.ms)
+                                .slideY(
+                                    begin: 0.08,
+                                    end: 0,
+                                    duration: 420.ms,
+                                    curve: Curves.easeOutCubic),
+                          )),
                 ],
               ),
             ),

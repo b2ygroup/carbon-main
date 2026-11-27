@@ -69,7 +69,7 @@ class _AdminCertifiedOffsetsScreenState
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: DropdownButtonFormField<String>(
-        value: value,
+        initialValue: value,
         isExpanded: true,
         dropdownColor: kOffCard,
         style: const TextStyle(color: Colors.white),
@@ -87,7 +87,8 @@ class _AdminCertifiedOffsetsScreenState
   Future<void> _quote(String id, Map<String, dynamic> o) async {
     final price = TextEditingController();
     final project = TextEditingController();
-    final standard = TextEditingController(text: '${o['preferredStandard'] ?? ''}');
+    final standard =
+        TextEditingController(text: '${o['preferredStandard'] ?? ''}');
     final supplier = TextEditingController();
     final vintage = TextEditingController();
     final days = TextEditingController(text: '7');
@@ -169,24 +170,37 @@ class _AdminCertifiedOffsetsScreenState
               _field(registry, 'Registro*', onChanged: refresh),
               _field(serials, 'Números de série (uma faixa por linha)*',
                   lines: 3,
-                  hint: 'Ex.: 10883-410427329-410428328-VCS-VCU-…  ou  A: 100-250',
+                  hint:
+                      'Ex.: 10883-410427329-410428328-VCS-VCU-…  ou  A: 100-250',
                   onChanged: refresh),
               _field(benef, 'Beneficiário (razão social na aposentadoria)*',
                   onChanged: refresh),
-              _drop('Tipo do crédito*', creditType, const {
-                'removal': 'Remoção de carbono',
-                'reduction': 'Redução de emissões',
-              }, (v) => setLocal(() => creditType = v)),
-              _drop('Natureza do crédito', creditKind, const {
-                'nature': 'Baseado na natureza',
-                'technology': 'Tecnológico',
-                'other': 'Outro',
-              }, (v) => setLocal(() => creditKind = v ?? 'other')),
-              _drop('Ajuste correspondente', adjustment, const {
-                'none': 'Sem ajuste correspondente',
-                'authorized': 'Com ajuste correspondente autorizado',
-                'unknown': 'Não informado',
-              }, (v) => setLocal(() => adjustment = v ?? 'unknown')),
+              _drop(
+                  'Tipo do crédito*',
+                  creditType,
+                  const {
+                    'removal': 'Remoção de carbono',
+                    'reduction': 'Redução de emissões',
+                  },
+                  (v) => setLocal(() => creditType = v)),
+              _drop(
+                  'Natureza do crédito',
+                  creditKind,
+                  const {
+                    'nature': 'Baseado na natureza',
+                    'technology': 'Tecnológico',
+                    'other': 'Outro',
+                  },
+                  (v) => setLocal(() => creditKind = v ?? 'other')),
+              _drop(
+                  'Ajuste correspondente',
+                  adjustment,
+                  const {
+                    'none': 'Sem ajuste correspondente',
+                    'authorized': 'Com ajuste correspondente autorizado',
+                    'unknown': 'Não informado',
+                  },
+                  (v) => setLocal(() => adjustment = v ?? 'unknown')),
               _field(projectId, 'ID do projeto no registro'),
               _field(country, 'País do projeto'),
               _field(rUrl, 'Link público da aposentadoria (https)*',
@@ -245,7 +259,8 @@ class _AdminCertifiedOffsetsScreenState
       ),
     );
     if (ok != true) return;
-    await _run({'action': 'mark_paid', 'orderId': id, 'paymentNote': note.text});
+    await _run(
+        {'action': 'mark_paid', 'orderId': id, 'paymentNote': note.text});
   }
 
   Future<void> _cancel(String id) async {
@@ -344,14 +359,15 @@ class _AdminCertifiedOffsetsScreenState
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
-      decoration:
-          BoxDecoration(color: kOffCard, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+          color: kOffCard, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Expanded(
-                child: Text('${offTon.format((o['tonnes'] as num?) ?? 0)} tCO2e',
+                child: Text(
+                    '${offTon.format((o['tonnes'] as num?) ?? 0)} tCO2e',
                     style: GoogleFonts.rajdhani(
                         color: Colors.white,
                         fontSize: 20,
@@ -369,7 +385,8 @@ class _AdminCertifiedOffsetsScreenState
           offRow('Pedido em', offFmtTs(o['createdAt'])),
           if ((o['preferredStandard'] ?? '') != '')
             offRow('Preferência', '${o['preferredStandard']}'),
-          if ((o['purpose'] ?? '') != '') offRow('Finalidade', '${o['purpose']}'),
+          if ((o['purpose'] ?? '') != '')
+            offRow('Finalidade', '${o['purpose']}'),
           if ((o['notes'] ?? '') != '') offRow('Observações', '${o['notes']}'),
           if (quote != null) ...[
             const Divider(color: Colors.white12),

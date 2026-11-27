@@ -2,12 +2,15 @@
 import 'dart:async';
 
 import 'package:carbon/screens/aviation/aviation_home_screen.dart';
+import 'package:carbon/screens/bank/bank_home_screen.dart';
 import 'package:carbon/screens/construction/construction_home_screen.dart';
 import 'package:carbon/screens/dashboard_screen.dart';
 import 'package:carbon/screens/esg/esg_cockpit_screen.dart';
+import 'package:carbon/screens/finance/finance_home_screen.dart';
 import 'package:carbon/screens/fleet/fleet_cockpit_screen.dart';
 import 'package:carbon/screens/forest_areas_list_screen.dart';
 import 'package:carbon/screens/inventory/inventory_home_screen.dart';
+import 'package:carbon/screens/projects/projects_home_screen.dart';
 import 'package:carbon/screens/recycling/recycling_home_screen.dart';
 import 'package:carbon/screens/segments/segment_account_screen.dart';
 import 'package:carbon/screens/segments/segment_picker_screen.dart';
@@ -189,8 +192,8 @@ class _SegmentShellScreenState extends State<SegmentShellScreen> {
         _isCompany = isCompany;
         _currentKey = segments.isEmpty
             ? _accountKey
-            : (isCompany
-                ? (segments.contains('vehicle') ? _fleetKey : _cockpitKey)
+            : (isCompany && segments.contains('vehicle')
+                ? _fleetKey
                 : segments.first);
         _visited
           ..clear()
@@ -273,6 +276,21 @@ class _SegmentShellScreenState extends State<SegmentShellScreen> {
         return const RecyclingHomeScreen();
       case 'inventory':
         return const InventoryHomeScreen();
+      case 'finance':
+        return FinanceHomeScreen(
+          activeSegments: _segments,
+          onOpenSegment: _goTo,
+        );
+      case 'project':
+        return ProjectsHomeScreen(
+          activeSegments: _segments,
+          onOpenSegment: _goTo,
+        );
+      case 'bank':
+        return BankHomeScreen(
+          activeSegments: _segments,
+          onOpenSegment: _goTo,
+        );
       default:
         return SegmentAccountScreen(
           segments: _segments,

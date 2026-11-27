@@ -4,6 +4,7 @@
 // por escopo e categoria, com evidência anexa, totais, PDF e atalho de
 // compensação. Mostra também, à parte, o que o app calculou pela frota.
 
+import 'package:carbon/config/store_build.dart';
 import 'package:carbon/providers/user_provider.dart';
 import 'package:carbon/screens/company/corporate_bulk_purchase_screen.dart';
 import 'package:carbon/screens/company/product/product_hub_screen.dart';
@@ -432,15 +433,17 @@ class _InventoryHomeScreenState extends State<InventoryHomeScreen> {
                 color: Colors.white60, fontSize: 12.5, height: 1.4),
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const CorporateBulkPurchaseScreen())),
-            style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: _primary)),
-            child: const Text('Comprar B2Y Coin em lote',
-                style: TextStyle(color: _primary)),
-          ),
-          const SizedBox(height: 8),
+          if (!kStoreBuild) ...[
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const CorporateBulkPurchaseScreen())),
+              style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: _primary)),
+              child: const Text('Comprar B2Y Coin em lote',
+                  style: TextStyle(color: _primary)),
+            ),
+            const SizedBox(height: 8),
+          ],
           ElevatedButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => CertifiedOffsetsScreen(suggestedTonnes: total))),

@@ -93,6 +93,36 @@ class SegmentCatalog {
       selectedIcon: Icons.fact_check,
       color: Colors.tealAccent,
     ),
+    SegmentInfo(
+      key: 'finance',
+      title: 'Financiamento sustentável',
+      navLabel: 'Crédito',
+      description:
+          'Monte o dossiê de provas, laudos e satélite que o banco pede para liberar crédito verde: mata, frota, indústria e ESG.',
+      icon: Icons.request_quote_outlined,
+      selectedIcon: Icons.request_quote,
+      color: Color(0xFF3DF5A8),
+    ),
+    SegmentInfo(
+      key: 'project',
+      title: 'Projetos de carbono',
+      navLabel: 'Projetos',
+      description:
+          'Estruture o projeto, peça e organize os documentos, controle cada etapa até o registro e monte a pasta de entrega para o validador ou o comprador.',
+      icon: Icons.folder_special_outlined,
+      selectedIcon: Icons.folder_special,
+      color: Color(0xFF7CF29A),
+    ),
+    SegmentInfo(
+      key: 'bank',
+      title: 'Banco: extrato de carbono',
+      navLabel: 'Banco',
+      description:
+          'Demonstração para bancos: a pegada das compras e de todas as frentes (veículos, obras, mata, voos, indústria), meta, PIX e certificado.',
+      icon: Icons.account_balance_outlined,
+      selectedIcon: Icons.account_balance,
+      color: Colors.lightGreenAccent,
+    ),
   ];
 
   static SegmentInfo byKey(String key) => all.firstWhere((s) => s.key == key);

@@ -3,7 +3,7 @@ import 'package:carbon/screens/auth_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:carbon/screens/signup/journey_selection_screen.dart';
+import 'package:carbon/screens/signup/account_type_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -110,7 +110,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await _markOnboardingAsSeen();
     if (mounted) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => const JourneySelectionScreen(),
+        builder: (_) => const AccountTypeScreen(),
       ));
     }
   }

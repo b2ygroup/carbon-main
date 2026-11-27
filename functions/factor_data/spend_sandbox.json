@@ -1,0 +1,18 @@
+{
+  "libraryId": "gasto-sandbox-ilustrativo",
+  "status": "ilustrativo",
+  "version": "sandbox-1",
+  "note": "VALORES ILUSTRATIVOS, sem base científica, só para o ambiente de testes (sandbox) do banco e para os testes automáticos. Nunca usar em extrato de cliente.",
+  "entries": [
+    {"id": "sbx_combustivel", "categoryId": "combustivel", "label": "Combustível (ilustrativo)", "kgPerBRL": 0.5},
+    {"id": "sbx_aereo", "categoryId": "transporte_aereo", "label": "Transporte aéreo (ilustrativo)", "kgPerBRL": 0.4},
+    {"id": "sbx_transporte", "categoryId": "transporte_terrestre", "label": "Transporte terrestre (ilustrativo)", "kgPerBRL": 0.2},
+    {"id": "sbx_alimentacao", "categoryId": "alimentacao", "label": "Alimentação e supermercado (ilustrativo)", "kgPerBRL": 0.25},
+    {"id": "sbx_restaurantes", "categoryId": "restaurantes", "label": "Restaurantes (ilustrativo)", "kgPerBRL": 0.15},
+    {"id": "sbx_hospedagem", "categoryId": "hospedagem", "label": "Hospedagem (ilustrativo)", "kgPerBRL": 0.1},
+    {"id": "sbx_energia", "categoryId": "energia_servicos", "label": "Energia e serviços públicos (ilustrativo)", "kgPerBRL": 0.3},
+    {"id": "sbx_varejo", "categoryId": "varejo", "label": "Varejo em geral (ilustrativo)", "kgPerBRL": 0.12},
+    {"id": "sbx_servicos", "categoryId": "servicos", "label": "Serviços (ilustrativo)", "kgPerBRL": 0.05},
+    {"id": "sbx_outros", "categoryId": "outros", "label": "Outros (ilustrativo)", "kgPerBRL": 0.1}
+  ]
+}

@@ -4,6 +4,7 @@ import 'package:carbon/screens/admin_hub_screen.dart';
 import 'package:carbon/screens/inventory/company_access_screens.dart';
 import 'package:carbon/screens/offsets/certified_offsets_screen.dart';
 import 'package:carbon/screens/privacy_data_sheet.dart';
+import 'package:carbon/screens/profile/delete_account_flow.dart';
 import 'package:carbon/screens/profile/profile_screen.dart';
 import 'package:carbon/services/biometric_login_service.dart';
 import 'package:carbon/services/segment_service.dart';
@@ -186,6 +187,14 @@ class SegmentAccountScreen extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AdminHubScreen())),
             ),
+          _tile(
+            icon: Icons.delete_forever_outlined,
+            title: 'Excluir minha conta',
+            subtitle: 'Apaga seus dados e o seu login',
+            iconColor: Colors.redAccent,
+            titleColor: Colors.redAccent,
+            onTap: () => showDeleteAccountFlow(context),
+          ),
           const SizedBox(height: 8),
           _tile(
             icon: Icons.logout,

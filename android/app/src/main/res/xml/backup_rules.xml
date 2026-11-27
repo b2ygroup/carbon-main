@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup automático (Android 6 a 11): só o e-mail lembrado e as preferências
+     simples. Senhas e sessão NUNCA entram no backup. -->
+<full-backup-content>
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml"/>
+</full-backup-content>
